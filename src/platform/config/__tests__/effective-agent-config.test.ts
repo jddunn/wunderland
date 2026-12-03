@@ -33,7 +33,7 @@ describe('resolveEffectiveAgentConfig — AgentOS persona registry', () => {
         version: '1.0.0',
         baseSystemPrompt: 'You are Custom Architect. Design systems carefully.',
         defaultProviderId: 'anthropic',
-        defaultModelId: 'claude-3-5-sonnet',
+        defaultModelId: 'claude-sonnet-5-5',
         personalityTraits: {
           openness: 0.91,
           conscientiousness: 0.82,
@@ -73,7 +73,7 @@ describe('resolveEffectiveAgentConfig — AgentOS persona registry', () => {
     expect(agentConfig.displayName).toBe('Custom Architect');
     expect(agentConfig.bio).toBe('Custom file-backed persona');
     expect(agentConfig.llmProvider).toBe('anthropic');
-    expect(agentConfig.llmModel).toBe('claude-3-5-sonnet');
+    expect(agentConfig.llmModel).toBe('claude-sonnet-5-5');
     expect(agentConfig.systemPrompt).toContain('You are Custom Architect. Design systems carefully.');
     expect(agentConfig.systemPrompt).toContain('Local persona overlay instructions.');
     expect(agentConfig.personality?.openness).toBeCloseTo(0.91, 5);

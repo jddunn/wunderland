@@ -426,11 +426,12 @@ async function handleSpawn(
         const r = await fetch(anthropicApiUrl('messages'), {
           method: 'POST',
           headers: { 'x-api-key': anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', ...operationIdHeaders() },
-          body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 2048, temperature: 0.1, messages: [{ role: 'user', content: prompt }] }),
+          body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 2048, output_config: { effort: 'low' }, messages: [{ role: 'user', content: prompt }] }),
         });
         const text = await r.text();
         if (!r.ok) throw new Error(`Anthropic error (${r.status}): ${text.slice(0, 300)}`);
         const d = JSON.parse(text);
+        if (d?.stop_reason === 'refusal') throw new Error('Anthropic refused the request.');
         return d?.content?.find((b: any) => b?.type === 'text')?.text || '';
       }
       const r = await fetch(`${baseUrl}/chat/completions`, {

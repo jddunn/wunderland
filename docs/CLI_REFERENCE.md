@@ -265,16 +265,16 @@ wunderland v0.27.0
        ──    ──────────────────    ──────────────────    ──────────────    ────────────────────────
        ✓     openai                OpenAI                configured        gpt-4o, gpt-4o-mini,
                                                                            gpt-4.1, gpt-4.1-mini
-       ✓     anthropic             Anthropic             configured        claude-sonnet-4-5-20250…
-                                                                           claude-haiku-4-5-202510…
-                                                                           claude-opus-4-6
+       ✓     anthropic             Anthropic             configured        claude-sonnet-5-5
+                                                                           claude-haiku-5-5
+                                                                           claude-opus-5-5
        ✓     openrouter            OpenRouter            configured        auto
        ✓     ollama                Ollama (local)        no key            llama3, llama3.2:3b,
                                                                            mistral, codellama
        ○     bedrock               AWS Bedrock           not set           anthropic.claude-sonnet,
                                                                            anthropic.claude-haiku
-       ○     gemini                Google Gemini         not set           gemini-2.0-flash,
-                                                                           gemini-2.0-flash-lite,
+       ○     gemini                Google Gemini         not set           gemini-3.8-flash,
+                                                                           gemini-3.5-flash-lite,
                                                                            gemini-2.5-pro
        ○     github-copilot        GitHub Copilot        not set           gpt-4o, gpt-4o-mini
        ○     minimax               Minimax               not set           MiniMax-M2.1,

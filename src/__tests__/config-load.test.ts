@@ -17,7 +17,7 @@ describe('resolveLlmConfig', () => {
     const result = await resolveLlmConfig({
       agentConfig: {
         llmProvider: 'gemini',
-        llmModel: 'gemini-2.0-flash',
+        llmModel: 'gemini-3.8-flash',
       },
     });
 
@@ -57,7 +57,7 @@ describe('resolveLlmConfig', () => {
     });
 
     expect(result.providerId).toBe('anthropic');
-    expect(result.model).toBe('claude-sonnet-4-20250514');
+    expect(result.model).toBe('claude-sonnet-5-5');
   });
 
   it('honors provider-specific model env overrides', async () => {

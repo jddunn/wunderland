@@ -14,11 +14,11 @@
 /** Known provider IDs and their corresponding small/cheap models. */
 const SMALL_MODEL_MAP: Record<string, string> = {
   openai: 'gpt-4o-mini',
-  anthropic: 'claude-haiku-4-5-20251001',
+  anthropic: 'claude-haiku-5-5',
   ollama: 'llama3.2:3b',
   openrouter: 'auto',
   bedrock: 'anthropic.claude-haiku',
-  gemini: 'gemini-2.0-flash-lite',
+  gemini: 'gemini-3.5-flash-lite',
   'github-copilot': 'gpt-4o-mini',
   minimax: 'MiniMax-VL-01',
   qwen: 'qwen-turbo',
@@ -37,18 +37,18 @@ const SMALL_MODEL_MAP: Record<string, string> = {
   perplexity: 'llama-3.1-sonar-small-128k-online',
   mistral: 'mistral-small-latest',
   cohere: 'command-r',
-  'claude-code-cli': 'claude-haiku-4-5-20251001',
-  'gemini-cli': 'gemini-2.0-flash-lite',
+  'claude-code-cli': 'claude-haiku-5-5',
+  'gemini-cli': 'gemini-3.5-flash-lite',
 };
 
 /** Default model IDs per provider (the primary/powerful model). */
 const DEFAULT_MODEL_MAP: Record<string, string> = {
   openai: 'gpt-4o',
-  anthropic: 'claude-sonnet-4-6',
+  anthropic: 'claude-sonnet-5-5',
   ollama: 'llama3',
   openrouter: 'auto',
   bedrock: 'anthropic.claude-sonnet',
-  gemini: 'gemini-2.0-flash',
+  gemini: 'gemini-3.8-flash',
   'github-copilot': 'gpt-4o',
   minimax: 'MiniMax-M2.1',
   qwen: 'qwen-max',
@@ -67,8 +67,8 @@ const DEFAULT_MODEL_MAP: Record<string, string> = {
   perplexity: 'llama-3.1-sonar-large-128k-online',
   mistral: 'mistral-large-latest',
   cohere: 'command-r-plus',
-  'claude-code-cli': 'claude-sonnet-4-20250514',
-  'gemini-cli': 'gemini-2.5-flash',
+  'claude-code-cli': 'claude-sonnet-5-5',
+  'gemini-cli': 'gemini-3.8-flash',
 };
 
 // ============================================================================

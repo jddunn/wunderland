@@ -284,7 +284,7 @@ describe('wunderland export/import', () => {
         skills: ['code-review', 'web-search', 'rag-memory'],
         channels: ['discord', 'slack', 'telegram'],
         llmProvider: 'anthropic',
-        llmModel: 'claude-sonnet-4-20250514',
+        llmModel: 'claude-sonnet-5-5',
       });
 
       // Serialize to YAML and back

@@ -16,7 +16,7 @@
  */
 
 import { operationIdHeaders } from '../../platform/config/operation-id.js';
-import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
+import { anthropicApiUrl, baseUrlFor } from '../../platform/config/provider-base-urls.js';
 
 export type ResearchDepth = 'none' | 'quick' | 'moderate' | 'deep';
 
@@ -64,16 +64,15 @@ Do NOT explain. Do NOT add extra text. ONLY the JSON object.`;
 
 /**
  * The small model the classifier asks the primary provider for. Anthropic's is
- * a Claude model, sent to Anthropic's OpenAI-compatible endpoint
- * (`<ANTHROPIC_BASE_URL>/v1/chat/completions`), which serves Claude models only.
+ * a Claude model sent to the native Messages API.
  *
  * @param providerId - The primary provider's id.
  * @returns The model id.
  */
 export function resolveResearchClassifierModel(providerId?: string): string {
   if (providerId === 'ollama') return 'qwen2.5:3b';
-  if (providerId === 'gemini') return 'gemini-2.0-flash-lite';
-  if (providerId === 'anthropic') return 'claude-haiku-4-5-20251001';
+  if (providerId === 'gemini') return 'gemini-3.5-flash-lite';
+  if (providerId === 'anthropic') return 'claude-haiku-5-5';
   return 'gpt-4o-mini';
 }
 
@@ -85,6 +84,29 @@ export function createResearchClassifierLlmCall(
   const model = resolveResearchClassifierModel(options.providerId);
 
   return async (system: string, user: string): Promise<string> => {
+    if (options.providerId === 'anthropic') {
+      const response = await fetchImpl(anthropicApiUrl('messages', options.baseUrl), {
+        method: 'POST',
+        headers: {
+          'x-api-key': options.apiKey ?? '',
+          'anthropic-version': '2023-06-01',
+          'Content-Type': 'application/json',
+          ...operationIdHeaders(),
+        },
+        body: JSON.stringify({
+          model,
+          system,
+          messages: [{ role: 'user', content: user }],
+          max_tokens: 256,
+          output_config: { effort: 'low' },
+        }),
+      });
+      if (!response.ok) return '{"depth":"none","reasoning":"classifier request failed"}';
+      const data = await response.json();
+      if (data?.stop_reason === 'refusal') return '{"depth":"none","reasoning":"classifier request refused"}';
+      return data?.content?.find((block: { type: string }) => block.type === 'text')?.text || '{"depth":"none"}';
+    }
+
     const response = await fetchImpl(
       `${baseUrl}/chat/completions`,
       {

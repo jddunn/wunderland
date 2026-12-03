@@ -108,13 +108,16 @@ async function createLLMInvoker(globals: GlobalFlags): Promise<{ invoker: (promp
         body: JSON.stringify({
           model,
           max_tokens: 2048,
-          temperature: 0.1,
+          ...(/^claude-(?:haiku|sonnet|opus)-5-5(?:$|\[)/.test(model)
+            ? { output_config: { effort: 'low' } }
+            : { temperature: 0.1 }),
           messages: [{ role: 'user', content: prompt }],
         }),
       });
       const text = await res.text();
       if (!res.ok) throw new Error(`Anthropic error (${res.status}): ${text.slice(0, 300)}`);
       const data = JSON.parse(text);
+      if (data?.stop_reason === 'refusal') throw new Error('Anthropic refused the request.');
       const blocks = Array.isArray(data?.content) ? data.content : [];
       const out = blocks.find((b: any) => b?.type === 'text')?.text;
       if (typeof out !== 'string') throw new Error('Anthropic returned an empty response.');

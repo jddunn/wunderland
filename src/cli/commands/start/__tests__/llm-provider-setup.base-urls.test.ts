@@ -447,7 +447,7 @@ describe('start: the LLM judge', () => {
   it.each([
     ['openai', 'gpt-4o-mini', '/openai/v1/'],
     ['openrouter', 'openai/gpt-4o-mini', '/openrouter/api/v1/'],
-    ['anthropic', 'claude-haiku-4-5-20251001', '/anthropic/v1/messages'],
+    ['anthropic', 'claude-haiku-5-5', '/anthropic/v1/messages'],
   ])('a %s judge sends its request to the base-URL variable', async (judgeProvider, judgeModel, prefix) => {
     pointVariablesAtFake();
     setKeys('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY');
@@ -465,7 +465,7 @@ describe('start: the LLM judge', () => {
     process.env['ANTHROPIC_BASE_URL'] = `${origin}/anthropic`;
     setKeys('ANTHROPIC_API_KEY');
     const ctx = await startCtx('anthropic', {
-      hitl: { mode: 'llm-judge', judgeProvider: 'anthropic', judgeModel: 'claude-haiku-4-5-20251001' },
+      hitl: { mode: 'llm-judge', judgeProvider: 'anthropic', judgeModel: 'claude-haiku-5-5' },
     });
 
     await ctx.llmJudgeHandler({ name: 'send_message', hasSideEffects: true }, {});
@@ -479,7 +479,7 @@ describe('start: the LLM judge', () => {
     pointVariablesAtFake({ anthropicSuffix: '/v1/' });
     setKeys('ANTHROPIC_API_KEY');
     const ctx = await startCtx('anthropic', {
-      hitl: { mode: 'llm-judge', judgeProvider: 'anthropic', judgeModel: 'claude-haiku-4-5-20251001' },
+      hitl: { mode: 'llm-judge', judgeProvider: 'anthropic', judgeModel: 'claude-haiku-5-5' },
     });
 
     await ctx.llmJudgeHandler({ name: 'send_message', hasSideEffects: true }, {});
@@ -492,7 +492,7 @@ describe('start: the LLM judge', () => {
   it("with the variables unset, the judge goes to the judge provider's own endpoint", async () => {
     setKeys('ANTHROPIC_API_KEY');
     const ctx = await startCtx('anthropic', {
-      hitl: { mode: 'llm-judge', judgeProvider: 'anthropic', judgeModel: 'claude-haiku-4-5-20251001' },
+      hitl: { mode: 'llm-judge', judgeProvider: 'anthropic', judgeModel: 'claude-haiku-5-5' },
     });
 
     await ctx.llmJudgeHandler({ name: 'send_message', hasSideEffects: true }, {});
@@ -545,7 +545,7 @@ describe("start: the chat route's research classifier", () => {
   // key and base URL.
   it.each([
     ['openai', '/openai/v1/chat/completions', `Bearer ${KEYS.OPENAI_API_KEY}`, /^gpt-/],
-    ['anthropic', '/anthropic/v1/chat/completions', `Bearer ${KEYS.ANTHROPIC_API_KEY}`, /^claude-/],
+    ['anthropic', '/anthropic/v1/messages', KEYS.ANTHROPIC_API_KEY, /^claude-haiku-5-5$/],
   ])('a %s primary classifies at its base-URL variable with a model that provider serves', async (provider, expectedPath, authorization, model) => {
     pointVariablesAtFake();
     setKeys('OPENAI_API_KEY', 'ANTHROPIC_API_KEY');
@@ -560,8 +560,12 @@ describe("start: the chat route's research classifier", () => {
 
     const hits = posts(expectedPath);
     expect(hits).toHaveLength(1);
-    expect(hits[0].headers['authorization']).toBe(authorization);
+    expect(hits[0].headers[provider === 'anthropic' ? 'x-api-key' : 'authorization']).toBe(authorization);
     expect(hits[0].body.model).toMatch(model);
+    if (provider === 'anthropic') {
+      expect(hits[0].body).not.toHaveProperty('temperature');
+      expect(hits[0].body.output_config).toEqual({ effort: 'low' });
+    }
     expect(escaped).toEqual([]);
   });
 });
@@ -1025,7 +1029,7 @@ describe('start: the operation id header (AGENTOS_OPERATION_ID_HEADER)', () => {
   it.each([
     ['openai', 'gpt-4o-mini', '/openai/v1/'],
     ['openrouter', 'openai/gpt-4o-mini', '/openrouter/api/v1/'],
-    ['anthropic', 'claude-haiku-4-5-20251001', '/anthropic/v1/messages'],
+    ['anthropic', 'claude-haiku-5-5', '/anthropic/v1/messages'],
   ])('a %s LLM judge request carries one', async (judgeProvider, judgeModel, prefix) => {
     pointVariablesAtFake();
     setKeys('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY');

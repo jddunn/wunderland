@@ -88,8 +88,8 @@ export WUNDERLAND_ATTACH_IDENTITY='you@gmail.com'   # required to enable attach
 #   WUNDERLAND_ATTACH_PROFILE_ROOT=/path/to/Chrome   (non-default profile root)
 
 wunderland mission run examples/mission-assistant-browse.yaml \
-  --planner-model anthropic/claude-sonnet-5 \
-  --execution-model anthropic/claude-sonnet-5 \
+  --planner-model anthropic/claude-sonnet-5-5 \
+  --execution-model anthropic/claude-sonnet-5-5 \
   --autonomy autonomous --output ./assistant-report --format md
 ```
 

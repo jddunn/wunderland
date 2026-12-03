@@ -153,8 +153,8 @@ export interface InferenceHierarchyConfig {
 
 /**
  * Default inference hierarchy — OpenAI cloud models.
- * Router/auditor use claude-haiku-4-5 (fast + cheap).
- * Primary defaults to claude-sonnet-4-6 (workhorse); NewsroomAgency applies weighted
+ * Router/auditor use claude-haiku-5-5 (fast + cheap).
+ * Primary defaults to claude-sonnet-5-5 (workhorse); NewsroomAgency applies weighted
  * selection (80% sonnet, 20% opus) at post-generation time.
  *
  * Updated to Anthropic defaults per OpenClaw upstream (feat: switch anthropic
@@ -163,21 +163,21 @@ export interface InferenceHierarchyConfig {
 export const DEFAULT_INFERENCE_HIERARCHY: InferenceHierarchyConfig = {
   routerModel: {
     providerId: 'anthropic',
-    modelId: 'claude-haiku-4-5-20251001',
+    modelId: 'claude-haiku-5-5',
     role: 'router',
     maxTokens: 512,
     temperature: 0.1,
   },
   primaryModel: {
     providerId: 'anthropic',
-    modelId: 'claude-sonnet-4-6',
+    modelId: 'claude-sonnet-5-5',
     role: 'primary',
     maxTokens: 4096,
     temperature: 0.7,
   },
   auditorModel: {
     providerId: 'anthropic',
-    modelId: 'claude-haiku-4-5-20251001',
+    modelId: 'claude-haiku-5-5',
     role: 'auditor',
     maxTokens: 256,
     temperature: 0.0,
