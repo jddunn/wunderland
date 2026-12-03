@@ -27,8 +27,8 @@ wunderland init my-agent --provider openrouter
 | Provider | ID | Auth | Default Model | Endpoint |
 |----------|-----|------|---------------|----------|
 | OpenAI | `openai` | API key or OAuth | `gpt-4o` | `api.openai.com` |
-| Anthropic | `anthropic` | API key | `claude-sonnet-4-6` | `api.anthropic.com` |
-| Google Gemini | `gemini` | API key | `gemini-2.0-flash` | `generativelanguage.googleapis.com` |
+| Anthropic | `anthropic` | API key | `claude-sonnet-5-5` | `api.anthropic.com` |
+| Google Gemini | `gemini` | API key | `gemini-3.8-flash` | `generativelanguage.googleapis.com` |
 | Ollama | `ollama` | None | Auto-detected | `localhost:11434` (or remote) |
 | OpenRouter | `openrouter` | API key | `auto` | `openrouter.ai` |
 
@@ -57,9 +57,8 @@ Or during setup, paste the key when prompted.
 |-------|----------|
 | `gpt-4o` | General purpose, tool calling (recommended) |
 | `gpt-4o-mini` | Fast, cost-effective |
-| `gpt-4-turbo` | Long context, complex reasoning |
-| `o1` | Advanced reasoning, chain-of-thought |
-| `o3-mini` | Reasoning at lower cost |
+| `gpt-6.2-sol` | Long-context reasoning |
+| `gpt-6-luna` | Reasoning at lower cost |
 
 ### OAuth (ChatGPT Subscription)
 
@@ -84,16 +83,16 @@ wunderland login   # authenticate with your subscription
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
-wunderland init my-agent --provider anthropic --model claude-sonnet-4-6
+wunderland init my-agent --provider anthropic --model claude-sonnet-5-5
 ```
 
 ### Models
 
 | Model | Best For |
 |-------|----------|
-| `claude-opus-4-6` | Maximum capability |
-| `claude-sonnet-4-6` | Balanced performance (recommended) |
-| `claude-haiku-4-5-20251001` | Fast, cost-effective |
+| `claude-opus-5-5` | Maximum capability |
+| `claude-sonnet-5-5` | Balanced performance (recommended) |
+| `claude-haiku-5-5` | Fast, cost-effective |
 
 ### How It Works
 
@@ -113,16 +112,15 @@ Anthropic is called natively via the Messages API (`api.anthropic.com/v1/message
 
 ```bash
 export GEMINI_API_KEY=AIza...
-wunderland init my-agent --provider gemini --model gemini-2.0-flash
+wunderland init my-agent --provider gemini --model gemini-3.8-flash
 ```
 
 ### Models
 
 | Model | Best For |
 |-------|----------|
-| `gemini-2.0-flash` | Fast, multimodal (recommended) |
+| `gemini-3.8-flash` | Fast, multimodal (recommended) |
 | `gemini-2.5-pro` | Advanced reasoning |
-| `gemini-2.5-flash` | Balanced speed/quality |
 
 ### How It Works
 
@@ -238,7 +236,7 @@ The calls of `wunderland start` that follow the variables:
 
 - **The primary provider's turns**: a `/chat` request, a channel message, and the turn a webhook in `agent.config.json` `webhooks` wakes (`mode: "turn"`). Anthropic's go to `<ANTHROPIC_BASE_URL>/v1/messages`, OpenAI's and OpenRouter's to `<base>/chat/completions`.
 - **The fallback chain.** Each candidate goes to its own provider's variable. The Anthropic candidate uses Anthropic's OpenAI-compatible endpoint, `<ANTHROPIC_BASE_URL>/v1/chat/completions`. A `/chat` request, a channel message and a webhook turn fall back for every primary provider, Anthropic and Ollama included, when the primary's error warrants it (a 401, 403, 429, 5xx or network failure).
-- **The research classifier** that picks a chat request's research depth. It goes to the primary provider's base URL (`<base>/chat/completions`); an Anthropic primary's uses Anthropic's OpenAI-compatible endpoint with `claude-haiku-4-5-20251001`.
+- **The research classifier** that picks a chat request's research depth. An Anthropic primary uses the Messages API with `claude-haiku-5-5`. Other providers use their Chat Completions endpoint.
 - **The local `memory_read` tool.** Query embeddings go to `<OPENAI_BASE_URL>/embeddings` with `OPENAI_API_KEY`; the HyDE hypothesis call goes to the primary provider's base URL.
 - **The knowledge bootstrap** (the `knowledge/*.md` files seeded on start). Embeddings go to `<OPENAI_BASE_URL>/embeddings` with `OPENAI_API_KEY`.
 - **The Discord welcome and curated picks posts** (`feeds.channels.welcome`, and the curated picks channel). Both use `OPENAI_API_KEY` and `gpt-4o`, so both go to `<OPENAI_BASE_URL>/chat/completions` whatever the primary provider is.
@@ -344,7 +342,7 @@ OPENAI_MODEL=gpt-4o                      # Override default model
 ```json
 {
   "llmProvider": "anthropic",
-  "llmModel": "claude-sonnet-4-6"
+  "llmModel": "claude-sonnet-5-5"
 }
 ```
 
@@ -369,7 +367,7 @@ const server = await createWunderlandServer({
   llm: {
     providerId: 'gemini',
     apiKey: process.env.GEMINI_API_KEY,
-    model: 'gemini-2.0-flash',
+    model: 'gemini-3.8-flash',
   },
 });
 ```

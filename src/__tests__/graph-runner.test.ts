@@ -169,7 +169,7 @@ describe('Wunderland graph runner', () => {
       ...compiled.nodes[0]!,
       llm: {
         providerId: 'anthropic',
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-5-5',
         reason: 'high-complexity reasoning',
       },
     };
@@ -180,7 +180,7 @@ describe('Wunderland graph runner', () => {
         anthropic: {
           providerId: 'anthropic',
           apiKey: 'anthropic-key',
-          model: 'claude-sonnet-4-20250514',
+          model: 'claude-sonnet-5-5',
         },
       },
       systemPrompt: 'You are a graph runner.',
@@ -193,7 +193,7 @@ describe('Wunderland graph runner', () => {
       expect.objectContaining({
         providerId: 'anthropic',
         apiKey: 'anthropic-key',
-        model: 'claude-sonnet-4-20250514',
+        model: 'claude-sonnet-5-5',
       }),
     );
   });

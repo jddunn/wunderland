@@ -1168,7 +1168,7 @@ describe('migrateConfig', () => {
       provider: 'openai',
       model: 'gpt-4o',
       inferenceHierarchy: {
-        primaryModel: { providerId: 'anthropic', modelId: 'claude-3' },
+        primaryModel: { providerId: 'anthropic', modelId: 'claude-sonnet-5-5' },
       },
     };
 

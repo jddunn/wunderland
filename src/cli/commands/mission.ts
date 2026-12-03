@@ -570,7 +570,7 @@ NL Mission Flags:
   --cost-cap <dollars>        Maximum spend in USD (default: 10.00)
   --max-agents <count>        Maximum concurrent agents (default: 10)
   --branches <count>          Tree of Thought branches (default: 3)
-  --planner-model <model>     Model for ToT planning (e.g. claude-opus-4-6)
+  --planner-model <model>     Model for ToT planning (e.g. claude-opus-5-5)
   --execution-model <model>   Model for agent execution (e.g. gpt-5.4)
   --verbose                   Show planning phases, scores, checkpoints
   --json                      Raw JSON event stream (one per line)

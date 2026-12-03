@@ -46,7 +46,7 @@ async function validateApiKey(providerId: string, apiKey: string): Promise<{ val
       // Send minimal request — 400 = key is valid, 401 = invalid
       const res = await fetch(validationUrl, {
         method: 'POST', signal: controller.signal, headers,
-        body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }),
+        body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 200, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'hi' }] }),
       });
       clearTimeout(timer);
       const latency = Date.now() - start;

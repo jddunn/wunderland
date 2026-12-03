@@ -11,7 +11,7 @@
  * const tracker = new TokenUsageTracker();
  * tracker.record('gpt-4o-mini', 1200, 350);
  * tracker.record('gpt-4o-mini', 800, 200);
- * tracker.record('claude-sonnet-4-6', 2000, 600);
+ * tracker.record('claude-sonnet-5-5', 2000, 600);
  *
  * const usage = tracker.getUsage();
  * console.log(usage.totalPromptTokens);   // 4000
@@ -26,7 +26,7 @@
 
 /** Per-model token usage record. */
 export interface ModelTokenUsage {
-  /** Model identifier (e.g., "gpt-4o-mini", "claude-sonnet-4-6") */
+  /** Model identifier (e.g., "gpt-4o-mini", "claude-sonnet-5-5") */
   model: string;
   /** Cumulative prompt (input) tokens for this model */
   promptTokens: number;
@@ -79,9 +79,15 @@ export interface ModelPricing {
  * rather than $0.00 in that case.
  */
 export const MODEL_PRICING: Record<string, ModelPricing> = {
-  // OpenAI
+  // OpenAI (the GPT-6 rows from https://developers.openai.com/api/docs/pricing,
+  // read 2026-11-17)
+  'gpt-6.2-sol': { promptPer1M: 2.00, completionPer1M: 10.00 },
+  'gpt-6.2-astra': { promptPer1M: 8.00, completionPer1M: 40.00 },
+  'gpt-6-luna': { promptPer1M: 0.10, completionPer1M: 0.50 },
   'gpt-4o': { promptPer1M: 2.50, completionPer1M: 10.00 },
   'gpt-4o-mini': { promptPer1M: 0.15, completionPer1M: 0.60 },
+  'gpt-4.1': { promptPer1M: 2.00, completionPer1M: 8.00 },
+  'gpt-4.1-mini': { promptPer1M: 0.40, completionPer1M: 1.60 },
   'gpt-4-turbo': { promptPer1M: 10.00, completionPer1M: 30.00 },
   'gpt-4': { promptPer1M: 30.00, completionPer1M: 60.00 },
   'gpt-3.5-turbo': { promptPer1M: 0.50, completionPer1M: 1.50 },
@@ -90,13 +96,21 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
   'o3-mini': { promptPer1M: 1.10, completionPer1M: 4.40 },
 
   // Anthropic
+  'claude-haiku-5-5': { promptPer1M: 0.10, completionPer1M: 0.50 },
+  'claude-sonnet-5-5': { promptPer1M: 2.00, completionPer1M: 10.00 },
+  'claude-opus-5-5': { promptPer1M: 4.00, completionPer1M: 20.00 },
+  'anthropic/claude-haiku-5.5': { promptPer1M: 0.10, completionPer1M: 0.50 },
+  'anthropic/claude-sonnet-5.5': { promptPer1M: 2.00, completionPer1M: 10.00 },
+  'anthropic/claude-opus-5.5': { promptPer1M: 4.00, completionPer1M: 20.00 },
   'claude-opus-4-6': { promptPer1M: 15.00, completionPer1M: 75.00 },
   'claude-sonnet-4-6': { promptPer1M: 3.00, completionPer1M: 15.00 },
   'claude-haiku-4-5-20251001': { promptPer1M: 0.80, completionPer1M: 4.00 },
   'claude-3-5-sonnet-20241022': { promptPer1M: 3.00, completionPer1M: 15.00 },
   'claude-3-haiku-20240307': { promptPer1M: 0.25, completionPer1M: 1.25 },
 
-  // Google
+  // Google standard text rates. The Flash launch rate ends on 2026-12-31.
+  'gemini-3.8-flash': { promptPer1M: 0.75, completionPer1M: 3.75 },
+  'gemini-3.5-flash-lite': { promptPer1M: 0.30, completionPer1M: 2.50 },
   'gemini-1.5-pro': { promptPer1M: 1.25, completionPer1M: 5.00 },
   'gemini-1.5-flash': { promptPer1M: 0.075, completionPer1M: 0.30 },
   'gemini-2.0-flash': { promptPer1M: 0.10, completionPer1M: 0.40 },
@@ -255,7 +269,10 @@ export class TokenUsageTracker {
     promptTokens: number,
     completionTokens: number,
   ): number | null {
-    const pricing = this.resolvePricing(model);
+    const pricing = model === 'gemini-3.8-flash'
+      && this.sessionStartedAt >= new Date('2027-01-01T00:00:00Z')
+      ? { promptPer1M: 1.50, completionPer1M: 7.50 }
+      : this.resolvePricing(model);
     if (!pricing) return null;
 
     const promptCost = (promptTokens / 1_000_000) * pricing.promptPer1M;

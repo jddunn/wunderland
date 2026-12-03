@@ -9,7 +9,7 @@
  *
  * Two correctness rules (Codex spec review 2026-07-19, findings F4 + F6):
  *  - Split `provider/model` on the FIRST slash only, so multi-segment model ids
- *    like `openrouter/anthropic/claude-sonnet-5` survive intact.
+ *    like `openrouter/anthropic/claude-sonnet-5.5` survive intact.
  *  - Resolve the API key + base URL from the SELECTED provider's environment,
  *    never the runtime default — otherwise a `--execution-model anthropic/...`
  *    flag would ship the default OpenAI/OpenRouter key to an Anthropic endpoint.
@@ -142,7 +142,7 @@ export function assertQualityFloor(model: MissionModel, opts: QualityFloorOption
     const src = opts.source ? ` (source: ${opts.source})` : '';
     throw new Error(
       `Assistant mission resolved to ${model.providerId}/${model.model}, which is below the assistant quality floor${src}. ` +
-        `Pin a cloud model with --planner-model/--execution-model (e.g. anthropic/claude-sonnet-5).`,
+        `Pin a cloud model with --planner-model/--execution-model (e.g. anthropic/claude-sonnet-5-5).`,
     );
   }
   return model;
