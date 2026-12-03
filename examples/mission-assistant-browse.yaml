@@ -13,8 +13,8 @@
 # not a local 7B:
 #
 #   wunderland mission run examples/mission-assistant-browse.yaml \
-#     --planner-model anthropic/claude-sonnet-5 \
-#     --execution-model anthropic/claude-sonnet-5 \
+#     --planner-model anthropic/claude-sonnet-5-5 \
+#     --execution-model anthropic/claude-sonnet-5-5 \
 #     --autonomy autonomous --output ./assistant-report --format md
 #
 name: assistant-browse

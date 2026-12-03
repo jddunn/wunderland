@@ -21,13 +21,13 @@ describe('resolveMissionModel', () => {
   });
 
   it('splits provider/model on the FIRST slash only (multi-segment model ids survive)', () => {
-    const r = resolveMissionModel('openrouter/anthropic/claude-sonnet-5', runtime, providerEnv);
+    const r = resolveMissionModel('openrouter/anthropic/claude-sonnet-5.5', runtime, providerEnv);
     expect(r.providerId).toBe('openrouter');
-    expect(r.model).toBe('anthropic/claude-sonnet-5');
+    expect(r.model).toBe('anthropic/claude-sonnet-5.5');
   });
 
   it('resolves the API key + baseUrl for the SELECTED provider, not the runtime default', () => {
-    const r = resolveMissionModel('anthropic/claude-sonnet-5', runtime, providerEnv);
+    const r = resolveMissionModel('anthropic/claude-sonnet-5-5', runtime, providerEnv);
     expect(r.providerId).toBe('anthropic');
     expect(r.apiKey).toBe('an'); // NOT 'rt-key' — no cross-provider key leak
     // ANTHROPIC_BASE_URL names the host root; the planner's OpenAI-compatible
@@ -38,11 +38,11 @@ describe('resolveMissionModel', () => {
   it('always resolves a base URL so the shared caller cannot default to OpenAI', () => {
     // chatCompletionsRequest routes on baseUrl alone; a provider without one
     // would send its key to api.openai.com and 401.
-    for (const flag of ['anthropic/claude-sonnet-5', 'openai/gpt-4o', 'openrouter/x/y']) {
+    for (const flag of ['anthropic/claude-sonnet-5-5', 'openai/gpt-4o', 'openrouter/x/y']) {
       const r = resolveMissionModel(flag, runtime, providerEnv);
       expect(r.baseUrl, `${flag} must carry a baseUrl`).toBeTruthy();
     }
-    expect(resolveMissionModel('anthropic/claude-sonnet-5', runtime, { ANTHROPIC_API_KEY: 'an' }).baseUrl)
+    expect(resolveMissionModel('anthropic/claude-sonnet-5-5', runtime, { ANTHROPIC_API_KEY: 'an' }).baseUrl)
       .toContain('anthropic');
   });
 
@@ -78,10 +78,10 @@ describe('assertQualityFloor', () => {
   it('passes a cloud model', () => {
     expect(
       assertQualityFloor(
-        { providerId: 'anthropic', model: 'claude-sonnet-5', apiKey: 'x' },
+        { providerId: 'anthropic', model: 'claude-sonnet-5-5', apiKey: 'x' },
         { requireNonLocal: true, source: 'flag' },
       ).model,
-    ).toBe('claude-sonnet-5');
+    ).toBe('claude-sonnet-5-5');
   });
 
   it('is a no-op when the floor is not required', () => {

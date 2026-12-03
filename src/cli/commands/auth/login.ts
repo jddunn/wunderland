@@ -533,10 +533,10 @@ async function loginClaudeCodeCli(_globals: GlobalFlags): Promise<void> {
   /* 3. Persist provider selection */
   await updateConfig({
     llmProvider: 'claude-code-cli',
-    llmModel: 'claude-sonnet-4-20250514',
+    llmModel: 'claude-sonnet-5-5',
   });
 
-  console.log(sColor(`  ${g.ok} Model available  ${dim('claude-sonnet-4-20250514')}`));
+  console.log(sColor(`  ${g.ok} Model available  ${dim('claude-sonnet-5-5')}`));
   console.log();
   console.log(sColor('  Ready to use! No API key needed.'));
   console.log();
@@ -598,10 +598,10 @@ async function loginGeminiCli(_globals: GlobalFlags): Promise<void> {
   /* 3. Persist provider selection */
   await updateConfig({
     llmProvider: 'gemini-cli',
-    llmModel: 'gemini-2.5-flash',
+    llmModel: 'gemini-3.8-flash',
   });
 
-  console.log(sColor(`  ${g.ok} Model available  ${dim('gemini-2.5-flash')}`));
+  console.log(sColor(`  ${g.ok} Model available  ${dim('gemini-3.8-flash')}`));
   console.log();
   console.log(sColor('  Ready to use! No API key needed.'));
   console.log();

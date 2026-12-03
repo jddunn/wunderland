@@ -166,7 +166,7 @@ describe('wrapLLMAsGenerator', () => {
   it('handles missing fields without crashing and falls back to safe defaults', async () => {
     // Response with no choices array at all
     const gen1 = wrapLLMAsGenerator(async () => ({}));
-    const { chunks: c1, output: o1 } = await drain(gen1);
+    const { chunks: c1, output: gpt-6.2-sol } = await drain(gen1);
     expect(c1).toHaveLength(0);
     expect(o1.finishReason).toBe('stop');
 

@@ -841,7 +841,9 @@ export async function chatCompletionsRequest(
       messages,
       tools: tools.length > 0 ? tools : undefined,
       tool_choice: tools.length > 0 ? 'auto' : undefined,
-      temperature,
+      ...(/^(?:anthropic\/)?claude-(?:haiku|sonnet|opus)-5[.-]5(?:$|:|\[)/.test(provider.model)
+        ? {}
+        : { temperature }),
       max_tokens: maxTokens,
     }),
     signal: controller.signal,
@@ -1029,7 +1031,9 @@ export async function streamingChatCompletionsRequest(
       stream: true,
       tools: tools.length > 0 ? tools : undefined,
       tool_choice: tools.length > 0 ? 'auto' : undefined,
-      temperature,
+      ...(/^(?:anthropic\/)?claude-(?:haiku|sonnet|opus)-5[.-]5(?:$|:|\[)/.test(provider.model)
+        ? {}
+        : { temperature }),
       max_tokens: maxTokens,
     }),
     signal: internalController.signal,
@@ -1343,7 +1347,7 @@ export async function anthropicMessagesRequest(opts: {
     body: JSON.stringify({
       model: opts.model,
       max_tokens: opts.maxTokens,
-      temperature: opts.temperature,
+      ...(/^claude-(?:haiku|sonnet|opus)-5-5(?:$|\[)/.test(opts.model) ? {} : { temperature: opts.temperature }),
       system: opts.system,
       messages: opts.messages,
       tools: opts.tools.length > 0 ? opts.tools : undefined,
@@ -1353,6 +1357,7 @@ export async function anthropicMessagesRequest(opts: {
   const text = await res.text();
   if (!res.ok) throw new ProviderHttpError(`Anthropic error (${res.status}): ${text.slice(0, 300)}`, res.status, text);
   const data = JSON.parse(text);
+  if (data?.stop_reason === 'refusal') throw new Error('Anthropic refused the request.');
 
   const blocks: any[] = Array.isArray(data?.content) ? data.content : [];
   const textParts = blocks.filter((b) => b?.type === 'text' && typeof b?.text === 'string').map((b) => String(b.text));

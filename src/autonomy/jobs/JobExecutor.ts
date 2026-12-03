@@ -432,7 +432,7 @@ Output format: Wrap deliverables in <DELIVERABLE type="code|report|data">...</DE
     const prompt = this.buildJobPrompt(job);
     const isOpenRouter = !process.env.OPENAI_API_KEY && !!process.env.OPENROUTER_API_KEY;
     const baseUrl = baseUrlFor(isOpenRouter ? 'openrouter' : 'openai');
-    const model = process.env.JOB_EXECUTOR_MODEL || (isOpenRouter ? 'anthropic/claude-sonnet-4' : 'gpt-4o');
+    const model = process.env.JOB_EXECUTOR_MODEL || (isOpenRouter ? 'anthropic/claude-sonnet-5.5' : 'gpt-4o');
 
     try {
       const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -450,7 +450,9 @@ Output format: Wrap deliverables in <DELIVERABLE type="code|report|data">...</DE
             { role: 'user', content: prompt },
           ],
           max_tokens: 4096,
-          temperature: 0.3,
+          ...(/^anthropic\/claude-(?:haiku|sonnet|opus)-5\.5(?:$|:)/.test(model)
+            ? { reasoning: { effort: 'low' } }
+            : { temperature: 0.3 }),
         }),
       });
 
@@ -459,6 +461,9 @@ Output format: Wrap deliverables in <DELIVERABLE type="code|report|data">...</DE
       }
 
       const data = await response.json() as any;
+      if (data.choices?.[0]?.finish_reason === 'content_filter' || data.choices?.[0]?.message?.refusal) {
+        throw new Error('The model refused the job request.');
+      }
       const text = data.choices?.[0]?.message?.content ?? '';
 
       // Parse deliverable tags from response

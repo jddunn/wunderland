@@ -26,10 +26,10 @@ const TEXT_PROVIDER_DEFAULTS: Record<WunderlandProviderId, string> = {
   openai: 'gpt-4o',
   openrouter: 'openai/gpt-4o',
   ollama: 'llama3.2',
-  anthropic: 'claude-sonnet-4-20250514',
-  gemini: 'gemini-2.5-flash',
-  'claude-code-cli': 'claude-sonnet-4-20250514',
-  'gemini-cli': 'gemini-2.5-flash',
+  anthropic: 'claude-sonnet-5-5',
+  gemini: 'gemini-3.8-flash',
+  'claude-code-cli': 'claude-sonnet-5-5',
+  'gemini-cli': 'gemini-3.8-flash',
 };
 
 const TEXT_PROVIDER_ENV_ORDER: Array<{

@@ -123,7 +123,7 @@ export async function setupLlmProvider(ctx: any): Promise<boolean> {
     if (fb.provider === 'anthropic') {
       // The candidate speaks Anthropic's OpenAI-compatible endpoint
       // (`<root>/v1/chat/completions`), the form baseUrlFor returns.
-      return { id: 'anthropic', config: { apiKey: process.env['ANTHROPIC_API_KEY']!, model: fb.model ?? 'claude-haiku-4-5-20251001', baseUrl: baseUrlFor('anthropic') } };
+      return { id: 'anthropic', config: { apiKey: process.env['ANTHROPIC_API_KEY']!, model: fb.model ?? 'claude-haiku-5-5', baseUrl: baseUrlFor('anthropic') } };
     }
     if (fb.provider === 'openrouter') {
       return { id: 'openrouter', config: {
@@ -136,7 +136,7 @@ export async function setupLlmProvider(ctx: any): Promise<boolean> {
     if (fb.provider === 'gemini') {
       // Gemini's OpenAI-compatible endpoint; without a base URL the request
       // would go to OpenAI's with the Gemini key.
-      return { id: 'gemini', config: { apiKey: process.env['GEMINI_API_KEY']!, model: fb.model ?? 'gemini-2.5-flash', baseUrl: GEMINI_OPENAI_COMPATIBLE_BASE_URL } };
+      return { id: 'gemini', config: { apiKey: process.env['GEMINI_API_KEY']!, model: fb.model ?? 'gemini-3.8-flash', baseUrl: GEMINI_OPENAI_COMPATIBLE_BASE_URL } };
     }
     // Generic fallback entry for any other provider discovered by buildFallbackChain
     return { id: fb.provider, config: { apiKey: '', model: fb.model ?? '' } };

@@ -388,6 +388,9 @@ export class HierarchicalInferenceRouter {
       'dolphin-llama3:8b': 0.00005,
       'gpt-4': 0.03,
       'claude-3': 0.015,
+      'claude-haiku-5-5': 0.00026,
+      'claude-sonnet-5-5': 0.0052,
+      'claude-opus-5-5': 0.0104,
     };
 
     const costRate = costPerKToken[model.modelId] ?? 0.0001;

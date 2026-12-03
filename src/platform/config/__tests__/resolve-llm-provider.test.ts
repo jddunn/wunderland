@@ -53,21 +53,21 @@ describe('resolveLlmProviderAndModel — precedence', () => {
   it('--model flag wins over local + global model', () => {
     const result = resolveLlmProviderAndModel({
       providerFlag: 'anthropic',
-      modelFlag: 'claude-opus-4-7',
-      localCfg: { llmModel: 'claude-sonnet-4-6' },
-      globalCfg: { llmModel: 'claude-haiku-4-5-20251001' },
+      modelFlag: 'claude-opus-5-5',
+      localCfg: { llmModel: 'claude-sonnet-5-5' },
+      globalCfg: { llmModel: 'claude-haiku-5-5' },
     });
     expect(result.providerId).toBe('anthropic');
-    expect(result.model).toBe('claude-opus-4-7');
+    expect(result.model).toBe('claude-opus-5-5');
   });
 
   it('global config llmModel is honored when local cfg has no model', () => {
     const result = resolveLlmProviderAndModel({
       localCfg: null,
-      globalCfg: { llmProvider: 'anthropic', llmModel: 'claude-sonnet-4-6' },
+      globalCfg: { llmProvider: 'anthropic', llmModel: 'claude-sonnet-5-5' },
     });
     expect(result.providerId).toBe('anthropic');
-    expect(result.model).toBe('claude-sonnet-4-6');
+    expect(result.model).toBe('claude-sonnet-5-5');
   });
 
   it('uses provider default model when no model flag, no local model, no global model', () => {

@@ -836,8 +836,8 @@
       ],
       "defaultPriority": 100,
       "available": true,
-      "defaultModel": "claude-sonnet-4-5-20250929",
-      "smallModel": "claude-haiku-4-5-20251001",
+      "defaultModel": "claude-sonnet-5-5",
+      "smallModel": "claude-haiku-5-5",
       "apiBaseUrl": "https://api.anthropic.com"
     },
     {

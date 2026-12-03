@@ -17,11 +17,11 @@ describe('SmallModelResolver.resolveSmall', () => {
     expect(result.modelId).toBe('gpt-4o-mini');
   });
 
-  it('Anthropic primary resolves to claude-haiku-4-5-20251001', () => {
+  it('Anthropic primary resolves to claude-haiku-5-5', () => {
     const resolver = new SmallModelResolver({ primaryProvider: 'anthropic' });
     const result = resolver.resolveSmall();
     expect(result.providerId).toBe('anthropic');
-    expect(result.modelId).toBe('claude-haiku-4-5-20251001');
+    expect(result.modelId).toBe('claude-haiku-5-5');
   });
 
   it('Ollama primary resolves to llama3.2:3b', () => {
@@ -31,11 +31,11 @@ describe('SmallModelResolver.resolveSmall', () => {
     expect(result.modelId).toBe('llama3.2:3b');
   });
 
-  it('Gemini primary resolves to gemini-2.0-flash-lite', () => {
+  it('Gemini primary resolves to gemini-3.5-flash-lite', () => {
     const resolver = new SmallModelResolver({ primaryProvider: 'gemini' });
     const result = resolver.resolveSmall();
     expect(result.providerId).toBe('gemini');
-    expect(result.modelId).toBe('gemini-2.0-flash-lite');
+    expect(result.modelId).toBe('gemini-3.5-flash-lite');
   });
 
   it('OpenRouter primary resolves to auto', () => {
@@ -133,11 +133,11 @@ describe('SmallModelResolver.resolveDefault', () => {
     expect(result.modelId).toBe('gpt-4o');
   });
 
-  it('Anthropic returns claude-sonnet-4-6', () => {
+  it('Anthropic returns claude-sonnet-5-5', () => {
     const resolver = new SmallModelResolver({ primaryProvider: 'anthropic' });
     const result = resolver.resolveDefault();
     expect(result.providerId).toBe('anthropic');
-    expect(result.modelId).toBe('claude-sonnet-4-6');
+    expect(result.modelId).toBe('claude-sonnet-5-5');
   });
 
   it('Ollama returns llama3', () => {
@@ -147,11 +147,11 @@ describe('SmallModelResolver.resolveDefault', () => {
     expect(result.modelId).toBe('llama3');
   });
 
-  it('Gemini returns gemini-2.0-flash', () => {
+  it('Gemini returns gemini-3.8-flash', () => {
     const resolver = new SmallModelResolver({ primaryProvider: 'gemini' });
     const result = resolver.resolveDefault();
     expect(result.providerId).toBe('gemini');
-    expect(result.modelId).toBe('gemini-2.0-flash');
+    expect(result.modelId).toBe('gemini-3.8-flash');
   });
 
   it('unknown provider returns auto', () => {
@@ -194,9 +194,9 @@ describe('SmallModelResolver.getSmallModelMap', () => {
   it('returns a map with all known providers', () => {
     const map = SmallModelResolver.getSmallModelMap();
     expect(map['openai']).toBe('gpt-4o-mini');
-    expect(map['anthropic']).toBe('claude-haiku-4-5-20251001');
+    expect(map['anthropic']).toBe('claude-haiku-5-5');
     expect(map['ollama']).toBe('llama3.2:3b');
-    expect(map['gemini']).toBe('gemini-2.0-flash-lite');
+    expect(map['gemini']).toBe('gemini-3.5-flash-lite');
   });
 
   it('returned map is a copy (mutating it does not affect internals)', () => {
