@@ -70,7 +70,7 @@ describe('createWunderlandServer', () => {
       ok: true,
       status: 200,
       text: async () => JSON.stringify({
-        model: 'gemini-2.0-flash',
+        model: 'gemini-3.8-flash',
         usage: {},
         choices: [{ message: { role: 'assistant', content: 'hello from gemini' } }],
       }),
@@ -86,7 +86,7 @@ describe('createWunderlandServer', () => {
       llm: {
         providerId: 'gemini',
         apiKey: 'gemini-direct-key',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-3.8-flash',
       },
       agentConfig: {
         seedId: 'gemini_server_test',

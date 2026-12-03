@@ -17,7 +17,7 @@ describe('resolveLlmConfig', () => {
     const result = await resolveLlmConfig({
       agentConfig: {
         llmProvider: 'gemini',
-        llmModel: 'gemini-2.0-flash',
+        llmModel: 'gemini-3.8-flash',
       },
     });
 

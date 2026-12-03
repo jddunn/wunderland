@@ -119,7 +119,7 @@ describe('shouldInjectResearch', () => {
 describe('createResearchClassifierLlmCall', () => {
   it('chooses the expected lightweight model per provider', () => {
     expect(resolveResearchClassifierModel('ollama')).toBe('qwen2.5:3b');
-    expect(resolveResearchClassifierModel('gemini')).toBe('gemini-2.0-flash-lite');
+    expect(resolveResearchClassifierModel('gemini')).toBe('gemini-3.5-flash-lite');
     expect(resolveResearchClassifierModel('openai')).toBe('gpt-4o-mini');
   });
 
@@ -149,7 +149,7 @@ describe('createResearchClassifierLlmCall', () => {
         }),
       }),
     );
-    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).model).toBe('gemini-2.0-flash-lite');
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).model).toBe('gemini-3.5-flash-lite');
   });
 
   it('normalizes trailing slashes on the configured base URL', async () => {
