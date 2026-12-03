@@ -273,8 +273,8 @@ wunderland v0.27.0
                                                                            mistral, codellama
        ○     bedrock               AWS Bedrock           not set           anthropic.claude-sonnet,
                                                                            anthropic.claude-haiku
-       ○     gemini                Google Gemini         not set           gemini-2.0-flash,
-                                                                           gemini-2.0-flash-lite,
+       ○     gemini                Google Gemini         not set           gemini-3.8-flash,
+                                                                           gemini-3.5-flash-lite,
                                                                            gemini-2.5-pro
        ○     github-copilot        GitHub Copilot        not set           gpt-4o, gpt-4o-mini
        ○     minimax               Minimax               not set           MiniMax-M2.1,

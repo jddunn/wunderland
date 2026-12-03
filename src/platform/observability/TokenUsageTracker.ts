@@ -102,15 +102,15 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
   'anthropic/claude-haiku-5.5': { promptPer1M: 0.10, completionPer1M: 0.50 },
   'anthropic/claude-sonnet-5.5': { promptPer1M: 2.00, completionPer1M: 10.00 },
   'anthropic/claude-opus-5.5': { promptPer1M: 4.00, completionPer1M: 20.00 },
-  'gpt-6-luna': { promptPer1M: 0.10, completionPer1M: 0.50 },
-  'gpt-6.2-sol': { promptPer1M: 2.00, completionPer1M: 10.00 },
   'claude-opus-4-6': { promptPer1M: 15.00, completionPer1M: 75.00 },
   'claude-sonnet-4-6': { promptPer1M: 3.00, completionPer1M: 15.00 },
   'claude-haiku-4-5-20251001': { promptPer1M: 0.80, completionPer1M: 4.00 },
   'claude-3-5-sonnet-20241022': { promptPer1M: 3.00, completionPer1M: 15.00 },
   'claude-3-haiku-20240307': { promptPer1M: 0.25, completionPer1M: 1.25 },
 
-  // Google
+  // Google standard text rates. The Flash launch rate ends on 2026-12-31.
+  'gemini-3.8-flash': { promptPer1M: 0.75, completionPer1M: 3.75 },
+  'gemini-3.5-flash-lite': { promptPer1M: 0.30, completionPer1M: 2.50 },
   'gemini-1.5-pro': { promptPer1M: 1.25, completionPer1M: 5.00 },
   'gemini-1.5-flash': { promptPer1M: 0.075, completionPer1M: 0.30 },
   'gemini-2.0-flash': { promptPer1M: 0.10, completionPer1M: 0.40 },
@@ -269,7 +269,10 @@ export class TokenUsageTracker {
     promptTokens: number,
     completionTokens: number,
   ): number | null {
-    const pricing = this.resolvePricing(model);
+    const pricing = model === 'gemini-3.8-flash'
+      && this.sessionStartedAt >= new Date('2027-01-01T00:00:00Z')
+      ? { promptPer1M: 1.50, completionPer1M: 7.50 }
+      : this.resolvePricing(model);
     if (!pricing) return null;
 
     const promptCost = (promptTokens / 1_000_000) * pricing.promptPer1M;

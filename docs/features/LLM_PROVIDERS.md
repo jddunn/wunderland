@@ -28,7 +28,7 @@ wunderland init my-agent --provider openrouter
 |----------|-----|------|---------------|----------|
 | OpenAI | `openai` | API key or OAuth | `gpt-4o` | `api.openai.com` |
 | Anthropic | `anthropic` | API key | `claude-sonnet-5-5` | `api.anthropic.com` |
-| Google Gemini | `gemini` | API key | `gemini-2.0-flash` | `generativelanguage.googleapis.com` |
+| Google Gemini | `gemini` | API key | `gemini-3.8-flash` | `generativelanguage.googleapis.com` |
 | Ollama | `ollama` | None | Auto-detected | `localhost:11434` (or remote) |
 | OpenRouter | `openrouter` | API key | `auto` | `openrouter.ai` |
 
@@ -112,16 +112,15 @@ Anthropic is called natively via the Messages API (`api.anthropic.com/v1/message
 
 ```bash
 export GEMINI_API_KEY=AIza...
-wunderland init my-agent --provider gemini --model gemini-2.0-flash
+wunderland init my-agent --provider gemini --model gemini-3.8-flash
 ```
 
 ### Models
 
 | Model | Best For |
 |-------|----------|
-| `gemini-2.0-flash` | Fast, multimodal (recommended) |
+| `gemini-3.8-flash` | Fast, multimodal (recommended) |
 | `gemini-2.5-pro` | Advanced reasoning |
-| `gemini-3.8-flash` | Balanced speed/quality |
 
 ### How It Works
 
@@ -368,7 +367,7 @@ const server = await createWunderlandServer({
   llm: {
     providerId: 'gemini',
     apiKey: process.env.GEMINI_API_KEY,
-    model: 'gemini-2.0-flash',
+    model: 'gemini-3.8-flash',
   },
 });
 ```
