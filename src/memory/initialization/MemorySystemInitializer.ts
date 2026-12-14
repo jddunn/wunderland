@@ -54,6 +54,7 @@ export interface MemorySystemConfig {
       content: string,
       mood?: { valence: number; arousal: number; dominance: number },
     ): Promise<any>;
+    getTraceCount?(): number;
   };
   /** Mood provider for cognitive retrieval. */
   moodProvider?: () => { valence: number; arousal: number; dominance: number };
@@ -94,6 +95,11 @@ export async function createMemorySystem(config: MemorySystemConfig): Promise<Me
       // Cognitive path: delegate to CognitiveMemoryManager
       if (cogMgr) {
         try {
+          // Skip unnecessary embedding network calls when the cognitive store has zero traces.
+          // Mock/stub managers that do not expose getTraceCount() still call assembleForPrompt().
+          if (typeof cogMgr.getTraceCount === 'function' && cogMgr.getTraceCount() === 0) {
+            return null;
+          }
           const mood = moodProvider();
           const result = await cogMgr.assembleForPrompt(userInput, retrievalBudgetTokens, mood);
           if (!result?.contextText?.trim()) return null;

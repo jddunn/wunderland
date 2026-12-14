@@ -958,14 +958,20 @@ export class AgentBootstrap {
         storageManager = new AgentStorageManager(storageConfig);
         await storageManager.initialize();
 
-        // Cognitive Memory (optional — when cognitiveMechanisms config present)
-        if (agentConfig.memory?.cognitiveMechanisms) {
+        // Cognitive Memory (enabled by default; opt out via memory.cognitiveMechanisms: false)
+        if (agentConfig.memory?.cognitiveMechanisms !== false) {
           try {
             const { initializeCognitiveMemory } = await import(
               '../../memory/initialization/CognitiveMemoryInitializer.js'
             );
+            const resolvedMechanisms =
+              agentConfig.memory?.cognitiveMechanisms &&
+              typeof agentConfig.memory.cognitiveMechanisms === 'object'
+                ? agentConfig.memory.cognitiveMechanisms
+                : {};
             const result = await initializeCognitiveMemory({
-              cognitiveMechanisms: agentConfig.memory.cognitiveMechanisms,
+              cognitiveMechanisms: resolvedMechanisms,
+              dbPath: storageConfig.backend === 'local' ? storageConfig.dbPath : undefined,
               vectorStore: storageManager.getVectorStore(),
               traits: (agentConfig.personality ?? {}) as any,
               agentId: seedId,
@@ -1105,6 +1111,9 @@ export class AgentBootstrap {
       async shutdown() {
         if (discoveryManager) await discoveryManager.close();
         await adaptiveRuntime.close();
+        if (cognitiveMemoryManager?.shutdown) {
+          await cognitiveMemoryManager.shutdown().catch(() => {});
+        }
         if (storageManager) await storageManager.shutdown().catch(() => {});
       },
     };

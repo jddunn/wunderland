@@ -32,6 +32,10 @@ import {
 
 import { runToolCallingTurn, safeJsonStringify, type LLMProviderConfig, type ToolInstance } from '../tools/tool-calling.js';
 import { synthesizeEmptyOutputFallback } from './empty-output-fallback.js';
+import {
+  applyPremiseContradictionGuard,
+  type WunderlandPremiseGuardOption,
+} from '../guardrails/premise-guard.js';
 
 export type WunderlandGraphLike =
   | CompiledExecutionGraph
@@ -66,6 +70,7 @@ export interface WunderlandGraphRunConfig {
   expansionHandler?: GraphExpansionHandler;
   reevalInterval?: number;
   strictToolNames?: boolean;
+  premiseGuard?: WunderlandPremiseGuardOption;
   debug?: boolean;
 }
 
@@ -80,6 +85,17 @@ type GraphPayload =
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function extractGraphInputText(input: unknown): string {
+  if (typeof input === 'string') return input;
+  if (!isRecord(input)) return '';
+  for (const key of ['text', 'message', 'prompt', 'query', 'userMessage', 'input']) {
+    if (typeof input[key] === 'string' && String(input[key]).trim()) {
+      return String(input[key]);
+    }
+  }
+  return '';
 }
 
 function stripJsonFence(text: string): string {
@@ -425,13 +441,42 @@ class WunderlandNodeExecutor extends NodeExecutor {
       // string), so iterationsExhausted is left false — the header will read
       // "no text response from model" which is accurate either way.
       const replyTrimmed = (reply ?? '').trim();
-      const finalOutput = replyTrimmed.length === 0 && (fallbackResults.length > 0 || fallbackErrors.length > 0)
+      let finalOutput = replyTrimmed.length === 0 && (fallbackResults.length > 0 || fallbackErrors.length > 0)
         ? synthesizeEmptyOutputFallback({
             results: fallbackResults,
             errors: fallbackErrors,
             iterationsExhausted: false,
           })
         : reply;
+
+      if (typeof finalOutput === 'string' && finalOutput.trim().length > 0) {
+        const graphUserMessage = extractGraphInputText(state.input);
+        if (graphUserMessage) {
+          const premiseOutcome = await applyPremiseContradictionGuard({
+            userMessage: graphUserMessage,
+            draftReply: finalOutput,
+            sessionId:
+              typeof this.config.toolContext?.['sessionId'] === 'string'
+                ? String(this.config.toolContext['sessionId'])
+                : node.id,
+            agentId:
+              typeof this.config.toolContext?.['agentId'] === 'string'
+                ? String(this.config.toolContext['agentId'])
+                : node.id,
+            premiseGuard: this.config.premiseGuard,
+            llm: {
+              providerId: llm.providerId,
+              apiKey: llm.apiKey,
+              getApiKey: llm.getApiKey,
+              model: llm.model,
+              baseUrl: llm.baseUrl,
+            },
+          });
+          if (premiseOutcome.rewritten) {
+            finalOutput = premiseOutcome.text;
+          }
+        }
+      }
 
       return normalizeNodeResult(node, {
         success: true,

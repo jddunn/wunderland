@@ -1080,14 +1080,22 @@ export default async function cmdChat(
     );
   }
 
-  // ── Cognitive Memory (optional — when cognitiveMechanisms config present) ──
+  // ── Cognitive Memory (enabled by default; opt out via memory.cognitiveMechanisms: false) ──
   let cognitiveMemoryManager: any;
   let cognitiveMoodProvider: (() => { valence: number; arousal: number; dominance: number }) | undefined;
-  if (cfg?.memory?.cognitiveMechanisms && agentStorageManager) {
+  if (
+    cfg?.memory?.enabled !== false &&
+    cfg?.memory?.cognitiveMechanisms !== false &&
+    agentStorageManager
+  ) {
     try {
       const { initializeCognitiveMemory } = await import('../../memory/initialization/CognitiveMemoryInitializer.js');
+      const resolvedMechanisms =
+        cfg?.memory?.cognitiveMechanisms && typeof cfg.memory.cognitiveMechanisms === 'object'
+          ? cfg.memory.cognitiveMechanisms
+          : {};
       const result = await initializeCognitiveMemory({
-        cognitiveMechanisms: cfg.memory.cognitiveMechanisms,
+        cognitiveMechanisms: resolvedMechanisms,
         vectorStore: agentStorageManager.getVectorStore(),
         traits: personality,
         agentId: seedId,

@@ -4,7 +4,12 @@
  * Extracted from public/index.ts for readability.
  */
 
-import type { ITool, AgentMemory } from '@framers/agentos';
+import type {
+  ITool,
+  AgentMemory,
+  PremiseContradictionGuardrail,
+  PremiseContradictionGuardrailOptions,
+} from '@framers/agentos';
 import type { ICognitiveMemoryManager } from '@framers/agentos/memory';
 import type {
   AgentGraph as AgentGraphBuilder,
@@ -198,6 +203,12 @@ export type WunderlandOptions = {
    * When provided, Wunderland exposes it on the returned app.
    */
   memory?: AgentMemory | ICognitiveMemoryManager;
+  /**
+   * Active false-premise contradiction guardrail (`PremiseContradictionGuardrail`).
+   * Enabled by default in cue-gated mode (`< 0.1 ms`, zero LLM calls on non-cue turns).
+   * Pass `false` to opt out, or pass guardrail options / an instance to customize.
+   */
+  premiseGuard?: false | PremiseContradictionGuardrail | PremiseContradictionGuardrailOptions;
   logger?: {
     debug?: (msg: string, meta?: unknown) => void;
     info?: (msg: string, meta?: unknown) => void;
@@ -210,6 +221,8 @@ export type WunderlandOptions = {
   toolCalling?: {
     /** Enforce strict OpenAI function names and fail when rewrites/collisions are needed. */
     strictToolNames?: boolean;
+    /** Maximum tool-calling rounds per turn (defaults to 8 when tools are mounted, 1 otherwise). */
+    maxRounds?: number;
   };
   /** Default tool-call failure behavior. */
   toolFailureMode?: WunderlandToolFailureMode;

@@ -24,6 +24,11 @@ import { AgentMemory } from '@framers/agentos';
 import type { ICognitiveMemoryManager } from '@framers/agentos/memory';
 import { injectMemoryContext } from '../../memory/index.js';
 import { AgentBootstrap } from '../../bootstrap/index.js';
+import {
+  applyPremiseContradictionGuard,
+  replaceLastAssistantMessage,
+  type WunderlandPremiseGuardOption,
+} from '../../runtime/guardrails/premise-guard.js';
 
 type LoggerLike = {
   debug?: (msg: string, meta?: unknown) => void;
@@ -96,9 +101,17 @@ export async function createWunderlandChatRuntime(opts: {
    * is `autonomous`.
    */
   askPermission?: (tool: ToolInstance, args: Record<string, unknown>) => Promise<boolean>;
+  /**
+   * Active false-premise contradiction guardrail (`PremiseContradictionGuardrail`).
+   * Enabled by default in cue-gated mode (`< 0.1 ms`, zero LLM calls on non-cue turns).
+   * Pass `false` to opt out, or pass guardrail options / an instance to customize.
+   */
+  premiseGuard?: WunderlandPremiseGuardOption;
+  /** Maximum tool-calling rounds per turn (defaults to 8 when tools are mounted, 1 otherwise). */
+  maxRounds?: number;
   logger?: LoggerLike;
 }): Promise<WunderlandChatRuntime> {
-  const memory = resolveAgentMemory(opts.memory);
+  const explicitMemory = resolveAgentMemory(opts.memory);
   const workingDirectory = opts.workingDirectory ?? process.cwd();
 
   // ── Delegate bootstrap to shared AgentBootstrap ───────────────────────
@@ -116,6 +129,17 @@ export async function createWunderlandChatRuntime(opts: {
   });
 
   const { policy, toolMap, toolContext, systemPrompt, agentConfig, strictToolNames } = agent;
+  const memory =
+    explicitMemory ??
+    (agent.cognitiveMemory ? AgentMemory.wrap(agent.cognitiveMemory as any) : undefined);
+  const resolvedPremiseGuard: WunderlandPremiseGuardOption | undefined =
+    opts.premiseGuard !== undefined
+      ? opts.premiseGuard
+      : agentConfig.memory?.premiseGuard === false
+        ? false
+        : undefined;
+  const resolvedMaxRounds =
+    opts.maxRounds ?? agentConfig.toolCalling?.maxRounds ?? (toolMap.size > 0 ? 8 : 1);
 
   const sessions = new Map<string, Array<Record<string, unknown>>>();
   const autoApprove =
@@ -160,14 +184,14 @@ export async function createWunderlandChatRuntime(opts: {
         await injectMemoryContext(history as any, agent.memorySystem, userContent).catch(() => {});
       }
 
-      const reply = await runToolCallingTurn({
+      let reply = await runToolCallingTurn({
         providerId: opts.llm.providerId,
         apiKey: opts.llm.apiKey,
         model: opts.llm.model,
         messages: history,
         toolMap,
         toolContext,
-        maxRounds: 8,
+        maxRounds: resolvedMaxRounds,
         dangerouslySkipPermissions: false,
         strictToolNames,
         askPermission,
@@ -176,6 +200,26 @@ export async function createWunderlandChatRuntime(opts: {
         ollamaOptions: buildOllamaRuntimeOptions(agentConfig.ollama),
         fallback: opts.llm.fallback,
       });
+
+      const premiseOutcome = await applyPremiseContradictionGuard({
+        userMessage: userContent,
+        draftReply: String(reply ?? ''),
+        history,
+        personaContext: agentConfig.bio,
+        sessionId: key,
+        agentId: agent.workspace.agentId,
+        premiseGuard: resolvedPremiseGuard,
+        llm: {
+          providerId: opts.llm.providerId,
+          apiKey: opts.llm.apiKey,
+          model: opts.llm.model,
+          baseUrl: opts.llm.baseUrl,
+        },
+      });
+      if (premiseOutcome.rewritten) {
+        reply = premiseOutcome.text;
+        replaceLastAssistantMessage(history, reply);
+      }
 
       // Feed assistant reply to memory observer
       if (memory?.observe && reply) {
