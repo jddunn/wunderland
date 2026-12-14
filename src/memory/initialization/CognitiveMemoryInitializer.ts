@@ -144,6 +144,137 @@ function resolveEmbeddingProvider(llm: CognitiveMemoryInitConfig['llm']): {
 }
 
 /**
+ * Lightweight, zero-startup-network IEmbeddingManager for CognitiveMemoryManager.
+ *
+ * Avoids `AIModelProviderManager.initialize()`'s eager `GET /v1/models` probe
+ * on cold start: embeddings are only computed lazily when `generateEmbeddings()`
+ * is called, using `@framers/agentos`'s `embedText` with a deterministic local
+ * fallback vector when running offline or without embedding credentials.
+ */
+class LazyEmbeddingManager {
+  private readonly providerId: string;
+  private readonly modelId: string;
+  private readonly apiKey?: string;
+  private readonly baseUrl?: string;
+  private dimension: number;
+
+  constructor(opts: {
+    providerId: string;
+    modelId: string;
+    apiKey?: string;
+    baseUrl?: string;
+    dimension?: number;
+  }) {
+    this.providerId = opts.providerId;
+    this.modelId = opts.modelId;
+    this.apiKey = opts.apiKey;
+    this.baseUrl = opts.baseUrl;
+    this.dimension = opts.dimension ?? 1536;
+  }
+
+  async initialize(): Promise<void> {
+    // Zero network calls on bootstrap.
+  }
+
+  private deterministicFallbackVector(text: string): number[] {
+    const dim = this.dimension;
+    const vec = new Array<number>(dim).fill(0);
+    const input = String(text ?? '').toLowerCase();
+    for (let i = 0; i < input.length; i += 1) {
+      const code = input.charCodeAt(i);
+      const idx = (code * 31 + i * 17) % dim;
+      vec[idx] = (vec[idx] ?? 0) + 1;
+    }
+    let norm = 0;
+    for (let i = 0; i < dim; i += 1) norm += vec[i]! * vec[i]!;
+    norm = Math.sqrt(norm) || 1;
+    for (let i = 0; i < dim; i += 1) vec[i] = vec[i]! / norm;
+    return vec;
+  }
+
+  async generateEmbeddings(request: { texts: string | string[] }): Promise<{
+    embeddings: number[][];
+    modelId: string;
+    providerId: string;
+    usage: { totalTokens: number };
+  }> {
+    const texts = Array.isArray(request.texts) ? request.texts : [request.texts];
+    const embeddings: number[][] = [];
+    let totalTokens = 0;
+
+    let embedTextFn: ((opts: any) => Promise<any>) | null = null;
+    if (this.apiKey || this.providerId === 'ollama') {
+      try {
+        const mod = await import('@framers/agentos');
+        if (typeof (mod as any).embedText === 'function') {
+          embedTextFn = (mod as any).embedText;
+        }
+      } catch {
+        embedTextFn = null;
+      }
+    }
+
+    for (const text of texts) {
+      if (embedTextFn) {
+        try {
+          const res = await embedTextFn({
+            provider: this.providerId,
+            model: this.modelId,
+            input: text,
+            ...(this.apiKey ? { apiKey: this.apiKey } : {}),
+            ...(this.baseUrl ? { baseUrl: this.baseUrl } : {}),
+          });
+          const vec = Array.isArray(res?.embedding)
+            ? res.embedding
+            : Array.isArray(res?.embeddings?.[0])
+              ? res.embeddings[0]
+              : null;
+          if (vec && vec.length > 0) {
+            this.dimension = vec.length;
+            embeddings.push(vec);
+            if (typeof res?.usage?.totalTokens === 'number') {
+              totalTokens += res.usage.totalTokens;
+            }
+            continue;
+          }
+        } catch {
+          // Fall through to deterministic local vector so offline / mocked sessions still work.
+        }
+      }
+      embeddings.push(this.deterministicFallbackVector(text));
+    }
+
+    return {
+      embeddings,
+      modelId: this.modelId,
+      providerId: this.providerId,
+      usage: { totalTokens },
+    };
+  }
+
+  async getEmbeddingModelInfo() {
+    return {
+      modelId: this.modelId,
+      providerId: this.providerId,
+      dimension: this.dimension,
+      maxInputTokens: 8192,
+    };
+  }
+
+  async getEmbeddingDimension(): Promise<number> {
+    return this.dimension;
+  }
+
+  async checkHealth() {
+    return { isHealthy: true };
+  }
+
+  async shutdown(): Promise<void> {
+    // No-op.
+  }
+}
+
+/**
  * Initialize {@link CognitiveMemoryManager} with SQLite write-through
  * persistence, associative knowledge graph, and working memory.
  */
@@ -156,11 +287,7 @@ export async function initializeCognitiveMemory(
     Brain,
     SqlKnowledgeGraph,
   } = await import('@framers/agentos/memory');
-  const {
-    AIModelProviderManager,
-    EmbeddingManager,
-    KnowledgeGraph,
-  } = await import('@framers/agentos');
+  const { KnowledgeGraph } = await import('@framers/agentos');
 
   let brain: any = null;
   if (config.dbPath !== ':memory:') {
@@ -181,36 +308,14 @@ export async function initializeCognitiveMemory(
   await knowledgeGraph.initialize();
 
   const embedCfg = resolveEmbeddingProvider(config.llm);
-  const providerManager = new AIModelProviderManager();
-  await providerManager.initialize({
-    providers: [
-      {
-        providerId: embedCfg.providerId,
-        enabled: true,
-        isDefault: true,
-        config: {
-          apiKey: embedCfg.apiKey,
-          ...(embedCfg.baseUrl ? { baseURL: embedCfg.baseUrl, baseUrl: embedCfg.baseUrl } : {}),
-        },
-      },
-    ],
+  const embeddingManager = new LazyEmbeddingManager({
+    providerId: embedCfg.providerId,
+    modelId: embedCfg.modelId,
+    apiKey: embedCfg.apiKey,
+    baseUrl: embedCfg.baseUrl,
+    dimension: 1536,
   });
-
-  const embeddingManager = new EmbeddingManager();
-  await embeddingManager.initialize(
-    {
-      defaultModelId: embedCfg.modelId,
-      embeddingModels: [
-        {
-          modelId: embedCfg.modelId,
-          providerId: embedCfg.providerId,
-          dimension: 1536,
-          isDefault: true,
-        },
-      ],
-    },
-    providerManager,
-  );
+  await embeddingManager.initialize();
 
   const localWorkingStore = new LocalInMemoryWorkingMemory();
   await localWorkingStore.initialize();
