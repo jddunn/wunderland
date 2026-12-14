@@ -17,7 +17,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 
 import type { CognitiveMechanismsConfig } from '@framers/agentos';
 
@@ -119,6 +119,14 @@ export interface CognitiveMemoryInitResult {
 
 const DEFAULT_MOOD = { valence: 0, arousal: 0, dominance: 0 };
 
+function sanitizeBrainFilenameSegment(raw: string): string {
+  const cleaned = String(raw ?? '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^\.+/, '')
+    .replace(/\.+$/, '');
+  return cleaned || 'agent';
+}
+
 function resolveEmbeddingProvider(llm: CognitiveMemoryInitConfig['llm']): {
   providerId: string;
   apiKey?: string;
@@ -126,20 +134,36 @@ function resolveEmbeddingProvider(llm: CognitiveMemoryInitConfig['llm']): {
   modelId: string;
 } {
   const id = (llm.providerId || 'openai').trim().toLowerCase();
-  if (id === 'openai' || id === 'openrouter' || id === 'ollama') {
+  if (id === 'openai') {
     return {
-      providerId: id,
+      providerId: 'openai',
       apiKey: llm.apiKey,
       baseUrl: llm.baseUrl,
-      modelId: id === 'ollama' ? 'nomic-embed-text' : 'text-embedding-3-small',
+      modelId: 'text-embedding-3-small',
     };
   }
-  // Providers without native OpenAI-compatible embeddings (e.g. anthropic, CLI backends)
-  // fall back to OpenAI embeddings when OPENAI_API_KEY is present, or stub config for offline boot.
+  if (id === 'openrouter') {
+    return {
+      providerId: 'openrouter',
+      apiKey: llm.apiKey,
+      baseUrl: llm.baseUrl,
+      modelId: 'openai/text-embedding-3-small',
+    };
+  }
+  if (id === 'ollama') {
+    return {
+      providerId: 'ollama',
+      apiKey: llm.apiKey,
+      baseUrl: llm.baseUrl,
+      modelId: 'nomic-embed-text',
+    };
+  }
+  // Providers without native OpenAI-compatible embeddings (e.g. anthropic, gemini, CLI backends)
+  // use local deterministic embeddings rather than silently routing user conversation data
+  // or chat credentials to a third-party provider the operator did not configure.
   return {
-    providerId: 'openai',
-    apiKey: process.env['OPENAI_API_KEY'] || llm.apiKey || '',
-    modelId: 'text-embedding-3-small',
+    providerId: 'local',
+    modelId: 'local-hash-1536',
   };
 }
 
@@ -293,78 +317,92 @@ export async function initializeCognitiveMemory(
   if (config.dbPath !== ':memory:') {
     let brainPath: string;
     if (config.dbPath && config.dbPath.trim()) {
-      const dir = dirname(config.dbPath);
+      const resolvedDbPath = resolve(config.dbPath);
+      const dir = dirname(resolvedDbPath);
       await mkdir(dir, { recursive: true });
-      brainPath = join(dir, 'cognitive-brain.sqlite');
+      const stem = sanitizeBrainFilenameSegment(basename(resolvedDbPath, extname(resolvedDbPath)));
+      brainPath = join(dir, `${stem}.cognitive-brain.sqlite`);
     } else {
-      const brainDir = join(tmpdir(), 'wunderland-cognitive-memory');
+      const brainDir = resolve(join(tmpdir(), 'wunderland-cognitive-memory'));
       await mkdir(brainDir, { recursive: true });
-      brainPath = join(brainDir, `${config.agentId}.sqlite`);
+      const safeId = sanitizeBrainFilenameSegment(config.agentId);
+      const candidate = resolve(brainDir, `${safeId}.sqlite`);
+      if (!candidate.startsWith(brainDir + sep)) {
+        throw new Error(`Invalid cognitive memory agentId: ${config.agentId}`);
+      }
+      brainPath = candidate;
     }
     brain = await Brain.openSqlite(brainPath);
   }
 
-  const knowledgeGraph = brain ? new SqlKnowledgeGraph(brain) : new KnowledgeGraph();
-  await knowledgeGraph.initialize();
+  try {
+    const knowledgeGraph = brain ? new SqlKnowledgeGraph(brain) : new KnowledgeGraph();
+    await knowledgeGraph.initialize();
 
-  const embedCfg = resolveEmbeddingProvider(config.llm);
-  const embeddingManager = new LazyEmbeddingManager({
-    providerId: embedCfg.providerId,
-    modelId: embedCfg.modelId,
-    apiKey: embedCfg.apiKey,
-    baseUrl: embedCfg.baseUrl,
-    dimension: 1536,
-  });
-  await embeddingManager.initialize();
+    const embedCfg = resolveEmbeddingProvider(config.llm);
+    const embeddingManager = new LazyEmbeddingManager({
+      providerId: embedCfg.providerId,
+      modelId: embedCfg.modelId,
+      apiKey: embedCfg.apiKey,
+      baseUrl: embedCfg.baseUrl,
+      dimension: 1536,
+    });
+    await embeddingManager.initialize();
 
-  const localWorkingStore = new LocalInMemoryWorkingMemory();
-  await localWorkingStore.initialize();
-  const workingMemory = new CognitiveWorkingMemory(localWorkingStore as any, {
-    traits: config.traits as any,
-  });
+    const localWorkingStore = new LocalInMemoryWorkingMemory();
+    await localWorkingStore.initialize();
+    const workingMemory = new CognitiveWorkingMemory(localWorkingStore as any, {
+      traits: config.traits as any,
+    });
 
-  const moodProvider = config.moodProvider ?? (() => DEFAULT_MOOD);
+    const moodProvider = config.moodProvider ?? (() => DEFAULT_MOOD);
 
-  const manager = new CognitiveMemoryManager();
-  await manager.initialize({
-    workingMemory,
-    knowledgeGraph,
-    vectorStore: config.vectorStore,
-    embeddingManager,
-    agentId: config.agentId,
-    traits: config.traits as any,
-    moodProvider: moodProvider as any,
-    featureDetectionStrategy: 'keyword',
-    graph: {},
-    ...(brain ? { brain } : {}),
-    cognitiveMechanisms: config.cognitiveMechanisms ?? {},
-  } as any);
+    const manager = new CognitiveMemoryManager();
+    await manager.initialize({
+      workingMemory,
+      knowledgeGraph,
+      vectorStore: config.vectorStore,
+      embeddingManager,
+      agentId: config.agentId,
+      traits: config.traits as any,
+      moodProvider: moodProvider as any,
+      featureDetectionStrategy: 'keyword',
+      graph: {},
+      ...(brain ? { brain } : {}),
+      cognitiveMechanisms: config.cognitiveMechanisms ?? {},
+    } as any);
 
-  return {
-    manager: {
-      initialize: (...args: any[]) => (manager.initialize as any).apply(manager, args),
-      encode: (...args: any[]) => (manager.encode as any).apply(manager, args),
-      retrieve: (...args: any[]) => (manager.retrieve as any).apply(manager, args),
-      assembleForPrompt: (...args: any[]) => (manager.assembleForPrompt as any).apply(manager, args),
-      ...(typeof (manager as any).observe === 'function'
-        ? {
-            observe: (...args: any[]) => (manager as any).observe.apply(manager, args),
+    return {
+      manager: {
+        initialize: (...args: any[]) => (manager.initialize as any).apply(manager, args),
+        encode: (...args: any[]) => (manager.encode as any).apply(manager, args),
+        retrieve: (...args: any[]) => (manager.retrieve as any).apply(manager, args),
+        assembleForPrompt: (...args: any[]) => (manager.assembleForPrompt as any).apply(manager, args),
+        ...(typeof (manager as any).observe === 'function'
+          ? {
+              observe: (...args: any[]) => (manager as any).observe.apply(manager, args),
+            }
+          : {}),
+        ...(typeof (manager as any).getMemoryHealth === 'function'
+          ? {
+              getMemoryHealth: (...args: any[]) => (manager as any).getMemoryHealth.apply(manager, args),
+            }
+          : {}),
+        getTraceCount: () =>
+          typeof (manager as any).getTraceCount === 'function' ? (manager as any).getTraceCount() : 0,
+        shutdown: async () => {
+          await manager.shutdown().catch(() => {});
+          if (brain && typeof brain.close === 'function') {
+            await brain.close().catch(() => {});
           }
-        : {}),
-      ...(typeof (manager as any).getMemoryHealth === 'function'
-        ? {
-            getMemoryHealth: (...args: any[]) => (manager as any).getMemoryHealth.apply(manager, args),
-          }
-        : {}),
-      getTraceCount: () =>
-        typeof (manager as any).getTraceCount === 'function' ? (manager as any).getTraceCount() : 0,
-      shutdown: async () => {
-        await manager.shutdown().catch(() => {});
-        if (brain && typeof brain.close === 'function') {
-          await brain.close().catch(() => {});
-        }
+        },
       },
-    },
-    moodProvider,
-  };
+      moodProvider,
+    };
+  } catch (err) {
+    if (brain && typeof brain.close === 'function') {
+      await brain.close().catch(() => {});
+    }
+    throw err;
+  }
 }

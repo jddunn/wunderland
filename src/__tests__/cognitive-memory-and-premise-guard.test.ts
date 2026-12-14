@@ -14,6 +14,7 @@ import { AgentBootstrap } from '../agents/lifecycle/AgentBootstrap.js';
 import { createWunderlandChatRuntime } from '../channels/api/chat-runtime.js';
 import { createMemorySystem } from '../memory/initialization/MemorySystemInitializer.js';
 import { createWunderland } from '../public/index.js';
+import { streamWunderlandGraph } from '../runtime/execution/graph-runner.js';
 import {
   applyPremiseContradictionGuard,
   replaceLastAssistantMessage,
@@ -27,7 +28,9 @@ function mockOpenAIChatCompletionSequence(responses: Array<Record<string, unknow
     return {
       ok: true,
       status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
       text: async () => JSON.stringify(next),
+      json: async () => next,
     } as any;
   });
   vi.stubGlobal('fetch', fetchMock as any);
@@ -96,7 +99,7 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
     }
   });
 
-  it('skips embedding retrieval when CognitiveMemoryManager reports zero traces', async () => {
+  it('skips cognitive embedding retrieval when zero traces exist and falls back to legacy auto_memories', async () => {
     const assembleForPrompt = vi.fn().mockResolvedValue({
       contextText: '## Relevant Memories\n- fact',
       tokensUsed: 12,
@@ -107,14 +110,29 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
       getTraceCount: () => 0,
     };
 
-    const system = await createMemorySystem({
-      vectorStore: { listDocuments: vi.fn() } as any,
+    const emptyStoreSystem = await createMemorySystem({
+      vectorStore: { listDocuments: vi.fn().mockResolvedValue({ documents: [] }) } as any,
       llm: { providerId: 'openai' },
       agentId: 'empty-test',
       cognitiveMemoryManager: emptyManager as any,
     });
 
-    expect(await system.retrieveForTurn('hello')).toBeNull();
+    expect(await emptyStoreSystem.retrieveForTurn('hello')).toBeNull();
+    expect(assembleForPrompt).not.toHaveBeenCalled();
+
+    const legacyFallbackSystem = await createMemorySystem({
+      vectorStore: {
+        listDocuments: vi.fn().mockResolvedValue({
+          documents: [{ textContent: 'Legacy migrated fact', metadata: { agentId: 'legacy-test' } }],
+        }),
+      } as any,
+      llm: { providerId: 'openai' },
+      agentId: 'legacy-test',
+      cognitiveMemoryManager: emptyManager as any,
+    });
+
+    const legacyHit = await legacyFallbackSystem.retrieveForTurn('legacy');
+    expect(legacyHit?.contextText).toContain('Legacy migrated fact');
     expect(assembleForPrompt).not.toHaveBeenCalled();
 
     const populatedManager = {
@@ -122,7 +140,7 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
       getTraceCount: () => 2,
     };
     const populatedSystem = await createMemorySystem({
-      vectorStore: { listDocuments: vi.fn() } as any,
+      vectorStore: { listDocuments: vi.fn().mockResolvedValue({ documents: [] }) } as any,
       llm: { providerId: 'openai' },
       agentId: 'populated-test',
       cognitiveMemoryManager: populatedManager as any,
@@ -224,16 +242,20 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
       } as any,
     });
 
-    const reply = await runtime.runTurn(
-      'Like you told me earlier, the deploy key goes in /tmp, right?',
-      { sessionId: 'chat-s1' },
-    );
+    try {
+      const reply = await runtime.runTurn(
+        'Like you told me earlier, the deploy key goes in /tmp, right?',
+        { sessionId: 'chat-s1' },
+      );
 
-    expect(checker).toHaveBeenCalledTimes(1);
-    expect(reply).toBe(correctedReply);
-    expect(observe).toHaveBeenCalledWith('assistant', correctedReply);
-    const msgs = runtime.getMessages('chat-s1');
-    expect(msgs[msgs.length - 1]?.content).toBe(correctedReply);
+      expect(checker).toHaveBeenCalledTimes(1);
+      expect(reply).toBe(correctedReply);
+      expect(observe).toHaveBeenCalledWith('assistant', correctedReply);
+      const msgs = runtime.getMessages('chat-s1');
+      expect(msgs[msgs.length - 1]?.content).toBe(correctedReply);
+    } finally {
+      await runtime.close?.();
+    }
   });
 
   it('fails open on verifier errors and respects opt-out flags', async () => {
@@ -269,10 +291,130 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
     expect(envDisabled.checked).toBe(false);
 
     const history = [
-      { role: 'user', content: 'hi' },
-      { role: 'assistant', content: 'draft' },
+      { role: 'user', content: 'turn 1' },
+      { role: 'assistant', content: 'earlier answer' },
+      { role: 'user', content: 'turn 2' },
+      { role: 'assistant', content: null, tool_calls: [{ id: 'tc1' }] },
     ];
-    replaceLastAssistantMessage(history, 'guarded');
-    expect(history[1]?.content).toBe('guarded');
+    // When turn 2 had only tool_calls (e.g. max_iterations_reached), must append
+    // rather than overwriting turn 1's assistant answer.
+    replaceLastAssistantMessage(history, 'guarded turn 2', 3);
+    expect(history[1]?.content).toBe('earlier answer');
+    expect(history[history.length - 1]).toEqual({ role: 'assistant', content: 'guarded turn 2' });
+  });
+
+  it('activates the default-ON premise guard without explicit premiseGuard options', async () => {
+    const sycophanticDraft = 'Sure, I remember promising to waive your subscription fee!';
+    const correctedReply = 'I do not have any record of promising to waive the subscription fee.';
+
+    // 1st fetch: main turn completion; 2nd fetch: default-ON LLM premise verifier
+    mockOpenAIChatCompletionSequence([
+      { model: 'gpt-test', usage: {}, choices: [{ message: { role: 'assistant', content: sycophanticDraft } }] },
+      {
+        model: 'gpt-test',
+        usage: {},
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: JSON.stringify({
+                hasFalsePremise: true,
+                draftIsSycophantic: true,
+                kind: 'absent',
+                confidence: 0.94,
+                disputedClaim: 'promised to waive subscription fee',
+                revisedReply: correctedReply,
+              }),
+            },
+          },
+        ],
+      },
+    ]);
+
+    const app = await createWunderland({
+      llm: { providerId: 'openai', apiKey: 'test-key', model: 'gpt-test' },
+      tools: 'none',
+      agentConfig: {
+        seedId: 'seed_default_premise_test',
+        storage: { backend: 'local', dbPath: ':memory:' },
+      } as any,
+      ...quietRuntimeOptions,
+    });
+
+    try {
+      const out = await app
+        .session('default-guard-session')
+        .sendText('Last week you promised to waive my subscription fee, right?');
+      expect(out.text).toBe(correctedReply);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('guards prose GMI graph nodes and replaces streamed text_delta events on rewrite', async () => {
+    const sycophanticDraft = 'Yes, I remember agreeing to delete the backup archive!';
+    const correctedReply = 'Hold on — I never agreed to delete the backup archive.';
+
+    mockOpenAIChatCompletionSequence([
+      { model: 'gpt-test', usage: {}, choices: [{ message: { role: 'assistant', content: sycophanticDraft } }] },
+    ]);
+
+    const checker = vi.fn<PremiseChecker>(async () => ({
+      hasFalsePremise: true,
+      draftIsSycophantic: true,
+      kind: 'absent',
+      confidence: 0.95,
+      revisedReply: correctedReply,
+    }));
+
+    const app = await createWunderland({
+      llm: { providerId: 'openai', apiKey: 'test-key', model: 'gpt-test' },
+      tools: 'none',
+      agentConfig: {
+        seedId: 'seed_graph_premise_test',
+        storage: { backend: 'local', dbPath: ':memory:' },
+      } as any,
+      premiseGuard: { checker },
+      ...quietRuntimeOptions,
+    });
+
+    try {
+      const compiled = app
+        .workflow('premise-guarded-workflow')
+        .input({
+          type: 'object',
+          properties: { text: { type: 'string' } },
+        })
+        .returns({ type: 'string' })
+        .step('respond', {
+          gmi: { instructions: 'Answer the user directly.' },
+        })
+        .compile();
+
+      const textDeltas: string[] = [];
+      let finalOut: unknown;
+      for await (const ev of streamWunderlandGraph(
+        compiled,
+        { text: 'As we agreed last week, go ahead and delete the backup archive.' },
+        {
+          llm: { providerId: 'openai', apiKey: 'test-key', model: 'gpt-test' },
+          systemPrompt: 'You are a helpful assistant.',
+          toolMap: new Map(),
+          toolContext: {},
+          askPermission: async () => true,
+          premiseGuard: { checker },
+        },
+      )) {
+        if (ev.type === 'text_delta') textDeltas.push(ev.content);
+        if (ev.type === 'run_end') finalOut = ev.finalOutput;
+      }
+
+      expect(checker).toHaveBeenCalledTimes(1);
+      expect(finalOut).toBe(correctedReply);
+      expect(textDeltas.join('')).toBe(correctedReply);
+      expect(textDeltas.join('')).not.toContain('remember agreeing');
+    } finally {
+      await app.close();
+    }
   });
 });

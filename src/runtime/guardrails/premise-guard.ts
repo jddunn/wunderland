@@ -29,18 +29,33 @@ import {
 
 const MEMORY_CONTEXT_TAG = '__wunderland_memory_context__';
 
+/**
+ * Caller configuration for Wunderland's active false-premise contradiction guardrail.
+ * Pass `false` to opt out, a pre-configured {@link PremiseContradictionGuardrail}
+ * instance, or options to customize verification behavior.
+ */
 export type WunderlandPremiseGuardOption =
   | false
   | PremiseContradictionGuardrail
   | PremiseContradictionGuardrailOptions;
 
+/**
+ * Outcome returned by {@link applyPremiseContradictionGuard}.
+ */
 export interface PremiseGuardEvaluationOutcome {
+  /** Final reply text (rewritten when `rewritten` is `true`, otherwise the original draft). */
   text: string;
+  /** Whether the verifier actually ran on this turn (false on cue bypass or opt-out). */
   checked: boolean;
+  /** Whether a sycophantic false-premise draft was rewritten. */
   rewritten: boolean;
+  /** Premise verdict kind reported by the guardrail when triggered. */
   kind?: PremiseKind;
 }
 
+/**
+ * Input parameters for {@link applyPremiseContradictionGuard}.
+ */
 export interface ApplyPremiseGuardArgs {
   userMessage: string;
   draftReply: string;
@@ -77,20 +92,26 @@ export function extractInjectedMemoryContext(
 }
 
 /**
- * Replace the content of the most recent assistant message in `history` so
- * persisted session history and downstream observers store the guarded reply.
+ * Replace the content of the most recent assistant message added in the current
+ * turn (`index >= turnStartIndex`) so persisted session history and downstream
+ * observers store the guarded reply. If the current turn did not push a final
+ * non-tool-call assistant message (e.g. `max_iterations_reached`), appends a new
+ * assistant message instead of mutating an earlier turn.
  */
 export function replaceLastAssistantMessage(
   history: Array<Record<string, unknown>>,
   nextContent: string,
+  turnStartIndex = 0,
 ): void {
-  for (let i = history.length - 1; i >= 0; i -= 1) {
+  const floor = Math.max(0, turnStartIndex);
+  for (let i = history.length - 1; i >= floor; i -= 1) {
     const msg = history[i];
     if (msg && msg.role === 'assistant' && !Array.isArray((msg as any).tool_calls)) {
       msg.content = nextContent;
       return;
     }
   }
+  history.push({ role: 'assistant', content: nextContent });
 }
 
 function buildRecentHistory(

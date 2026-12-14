@@ -92,20 +92,23 @@ export async function createMemorySystem(config: MemorySystemConfig): Promise<Me
 
   return {
     async retrieveForTurn(userInput: string): Promise<MemoryTurnResult | null> {
-      // Cognitive path: delegate to CognitiveMemoryManager
+      // Cognitive path: delegate to CognitiveMemoryManager when traces exist.
+      // When the cognitive store is empty or yields no context, fall through to
+      // the existing vector-store (`auto_memories`) + markdown + GraphRAG path
+      // so memories ingested prior to enabling cognitive memory stay visible.
       if (cogMgr) {
         try {
-          // Skip unnecessary embedding network calls when the cognitive store has zero traces.
-          // Mock/stub managers that do not expose getTraceCount() still call assembleForPrompt().
-          if (typeof cogMgr.getTraceCount === 'function' && cogMgr.getTraceCount() === 0) {
-            return null;
+          const skipEmptyCognitive =
+            typeof cogMgr.getTraceCount === 'function' && cogMgr.getTraceCount() === 0;
+          if (!skipEmptyCognitive) {
+            const mood = moodProvider();
+            const result = await cogMgr.assembleForPrompt(userInput, retrievalBudgetTokens, mood);
+            if (result?.contextText?.trim()) {
+              return { contextText: result.contextText, tokensUsed: result.tokensUsed };
+            }
           }
-          const mood = moodProvider();
-          const result = await cogMgr.assembleForPrompt(userInput, retrievalBudgetTokens, mood);
-          if (!result?.contextText?.trim()) return null;
-          return { contextText: result.contextText, tokensUsed: result.tokensUsed };
         } catch {
-          return null;
+          // Fall through to vector-store / markdown fallback
         }
       }
 

@@ -1037,8 +1037,12 @@ export default async function cmdChat(
   // ── Per-agent storage + auto-ingest pipeline ──────────────────────────────
   let agentStorageManager: AgentStorageManager | undefined;
   let autoIngestPipeline: IMemoryAutoIngestPipeline | undefined;
+  let resolvedStorageDbPath: string | undefined;
   try {
     const storageConfig = resolveAgentStorageConfig(seedId, cfg?.storage);
+    if (storageConfig.backend === 'local') {
+      resolvedStorageDbPath = storageConfig.dbPath;
+    }
     agentStorageManager = new AgentStorageManager(storageConfig);
     await agentStorageManager.initialize();
 
@@ -1096,6 +1100,7 @@ export default async function cmdChat(
           : {};
       const result = await initializeCognitiveMemory({
         cognitiveMechanisms: resolvedMechanisms,
+        dbPath: resolvedStorageDbPath,
         vectorStore: agentStorageManager.getVectorStore(),
         traits: personality,
         agentId: seedId,
@@ -1110,8 +1115,8 @@ export default async function cmdChat(
         (autoIngestPipeline as any).config.moodProvider = cognitiveMoodProvider;
       }
     } catch (err) {
-      console.debug(
-        '[wunderland/chat] Cognitive memory init failed (continuing without mechanisms):',
+      console.warn(
+        '[wunderland/chat] Cognitive memory init failed (continuing without cognitive mechanisms):',
         err instanceof Error ? err.message : err,
       );
     }

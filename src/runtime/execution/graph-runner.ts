@@ -474,6 +474,16 @@ class WunderlandNodeExecutor extends NodeExecutor {
           });
           if (premiseOutcome.rewritten) {
             finalOutput = premiseOutcome.text;
+            // Replace draft text_delta events so streaming graph clients receive
+            // the guarded reply rather than the unguarded false-premise draft.
+            const nonTextEvents = emittedEvents.filter(
+              (ev) => !(ev.type === 'text_delta' && ev.nodeId === node.id),
+            );
+            emittedEvents.length = 0;
+            emittedEvents.push(
+              ...nonTextEvents,
+              { type: 'text_delta', nodeId: node.id, content: finalOutput },
+            );
           }
         }
       }
