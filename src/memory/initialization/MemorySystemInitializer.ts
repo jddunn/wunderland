@@ -54,6 +54,7 @@ export interface MemorySystemConfig {
       content: string,
       mood?: { valence: number; arousal: number; dominance: number },
     ): Promise<any>;
+    getTraceCount?(): number;
   };
   /** Mood provider for cognitive retrieval. */
   moodProvider?: () => { valence: number; arousal: number; dominance: number };
@@ -91,15 +92,23 @@ export async function createMemorySystem(config: MemorySystemConfig): Promise<Me
 
   return {
     async retrieveForTurn(userInput: string): Promise<MemoryTurnResult | null> {
-      // Cognitive path: delegate to CognitiveMemoryManager
+      // Cognitive path: delegate to CognitiveMemoryManager when traces exist.
+      // When the cognitive store is empty or yields no context, fall through to
+      // the existing vector-store (`auto_memories`) + markdown + GraphRAG path
+      // so memories ingested prior to enabling cognitive memory stay visible.
       if (cogMgr) {
         try {
-          const mood = moodProvider();
-          const result = await cogMgr.assembleForPrompt(userInput, retrievalBudgetTokens, mood);
-          if (!result?.contextText?.trim()) return null;
-          return { contextText: result.contextText, tokensUsed: result.tokensUsed };
+          const skipEmptyCognitive =
+            typeof cogMgr.getTraceCount === 'function' && cogMgr.getTraceCount() === 0;
+          if (!skipEmptyCognitive) {
+            const mood = moodProvider();
+            const result = await cogMgr.assembleForPrompt(userInput, retrievalBudgetTokens, mood);
+            if (result?.contextText?.trim()) {
+              return { contextText: result.contextText, tokensUsed: result.tokensUsed };
+            }
+          }
         } catch {
-          return null;
+          // Fall through to vector-store / markdown fallback
         }
       }
 

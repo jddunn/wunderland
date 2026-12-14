@@ -383,6 +383,8 @@ export type WunderlandAgentConfig = {
      * rewrites/collision handling would otherwise be required.
      */
     strictToolNames: boolean;
+    /** Maximum tool-calling rounds per turn (defaults to 8 when tools are mounted, 1 otherwise). */
+    maxRounds: number;
   }>;
   securityTier?: SecurityTierName | string | null;
   permissionSet?: PermissionSetName | string | null;
@@ -438,10 +440,11 @@ export type WunderlandAgentConfig = {
     };
     /** Max context tokens for context window manager. */
     maxContextTokens?: number;
-    /** Optional cognitive mechanisms (reconsolidation, RIF, FOK, etc.).
-     *  When present, CognitiveMemoryManager is initialized and auto-ingest
-     *  facts route through cognitive encoding. @default undefined (disabled) */
-    cognitiveMechanisms?: import('@framers/agentos').CognitiveMechanismsConfig;
+    /** Cognitive mechanisms (reconsolidation, RIF, FOK, etc.).
+     *  Enabled by default with AgentOS defaults (`{}`); set `false` to disable. */
+    cognitiveMechanisms?: import('@framers/agentos').CognitiveMechanismsConfig | false;
+    /** Enable cue-gated active false-premise contradiction guardrail. @default true */
+    premiseGuard?: boolean;
   };
   /** Optional security overrides that the runtime reads. */
   security?: Partial<{

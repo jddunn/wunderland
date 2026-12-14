@@ -1037,8 +1037,12 @@ export default async function cmdChat(
   // ── Per-agent storage + auto-ingest pipeline ──────────────────────────────
   let agentStorageManager: AgentStorageManager | undefined;
   let autoIngestPipeline: IMemoryAutoIngestPipeline | undefined;
+  let resolvedStorageDbPath: string | undefined;
   try {
     const storageConfig = resolveAgentStorageConfig(seedId, cfg?.storage);
+    if (storageConfig.backend === 'local') {
+      resolvedStorageDbPath = storageConfig.dbPath;
+    }
     agentStorageManager = new AgentStorageManager(storageConfig);
     await agentStorageManager.initialize();
 
@@ -1080,14 +1084,23 @@ export default async function cmdChat(
     );
   }
 
-  // ── Cognitive Memory (optional — when cognitiveMechanisms config present) ──
+  // ── Cognitive Memory (enabled by default; opt out via memory.cognitiveMechanisms: false) ──
   let cognitiveMemoryManager: any;
   let cognitiveMoodProvider: (() => { valence: number; arousal: number; dominance: number }) | undefined;
-  if (cfg?.memory?.cognitiveMechanisms && agentStorageManager) {
+  if (
+    cfg?.memory?.enabled !== false &&
+    cfg?.memory?.cognitiveMechanisms !== false &&
+    agentStorageManager
+  ) {
     try {
       const { initializeCognitiveMemory } = await import('../../memory/initialization/CognitiveMemoryInitializer.js');
+      const resolvedMechanisms =
+        cfg?.memory?.cognitiveMechanisms && typeof cfg.memory.cognitiveMechanisms === 'object'
+          ? cfg.memory.cognitiveMechanisms
+          : {};
       const result = await initializeCognitiveMemory({
-        cognitiveMechanisms: cfg.memory.cognitiveMechanisms,
+        cognitiveMechanisms: resolvedMechanisms,
+        dbPath: resolvedStorageDbPath,
         vectorStore: agentStorageManager.getVectorStore(),
         traits: personality,
         agentId: seedId,
@@ -1102,8 +1115,8 @@ export default async function cmdChat(
         (autoIngestPipeline as any).config.moodProvider = cognitiveMoodProvider;
       }
     } catch (err) {
-      console.debug(
-        '[wunderland/chat] Cognitive memory init failed (continuing without mechanisms):',
+      console.warn(
+        '[wunderland/chat] Cognitive memory init failed (continuing without cognitive mechanisms):',
         err instanceof Error ? err.message : err,
       );
     }

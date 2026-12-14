@@ -64,6 +64,11 @@ import { WunderlandDiscoveryManager } from '../platform/discovery/discovery-inde
 import type { WunderlandDiscoveryConfig, DiscoverySkillEntry } from '../platform/discovery/discovery-index.js';
 import { resolveSkillContext } from '../agents/presets/resolve-skill-context.js';
 import { createConfiguredRagTools } from '../memory/rag/runtime-tools.js';
+import { injectMemoryContext } from '../memory/index.js';
+import {
+  applyPremiseContradictionGuard,
+  replaceLastAssistantMessage,
+} from '../runtime/guardrails/premise-guard.js';
 import { createSpeechExtensionEnvOverrides } from '../channels/voice/speech-catalog.js';
 import { AgentBootstrap } from '../bootstrap/index.js';
 import {
@@ -118,6 +123,7 @@ function consoleLogger(): Required<NonNullable<WunderlandOptions['logger']>> {
 function toPublicMessages(raw: Array<Record<string, unknown>>): WunderlandMessage[] {
   const out: WunderlandMessage[] = [];
   for (const msg of raw) {
+    if ((msg as any)?.__wunderland_memory_context__) continue;
     const role = typeof msg?.role === 'string' ? msg.role : '';
     if (role !== 'system' && role !== 'user' && role !== 'assistant') continue;
     const content = typeof msg?.content === 'string' ? msg.content : '';
@@ -439,7 +445,7 @@ async function resolveExtensionsFromOpts(opts: {
 // =============================================================================
 
 export async function createWunderland(opts: WunderlandOptions = {}): Promise<WunderlandApp> {
-  const memory = resolveAgentMemory(opts.memory);
+  const explicitMemory = resolveAgentMemory(opts.memory);
   const baseLogger = consoleLogger();
   const logger: Required<NonNullable<WunderlandOptions['logger']>> = {
     debug: opts.logger?.debug ?? baseLogger.debug,
@@ -512,6 +518,15 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
   });
 
   const { policy, workspace, activePersonaId, agentConfig } = agent;
+  const memory =
+    explicitMemory ??
+    (agent.cognitiveMemory ? AgentMemory.wrap(agent.cognitiveMemory as any) : undefined);
+  const resolvedPremiseGuard =
+    opts.premiseGuard !== undefined
+      ? opts.premiseGuard
+      : agentConfig.memory?.premiseGuard === false
+        ? false
+        : undefined;
   const permissions = getPermissionsForSet(policy.permissionSet);
   const strictToolNames = resolveStrictToolNames(
     opts.toolCalling?.strictToolNames ?? (agentConfig as any)?.toolCalling?.strictToolNames,
@@ -668,6 +683,18 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
   const systemPrompt = agent.systemPrompt;
 
   const sessions = new Map<string, Array<Record<string, unknown>>>();
+  const sessionQueues = new Map<string, Promise<unknown>>();
+  const enqueueSession = <T>(sessionKey: string, task: () => Promise<T>): Promise<T> => {
+    const prev = sessionQueues.get(sessionKey) ?? Promise.resolve();
+    const next = prev.catch(() => undefined).then(task);
+    sessionQueues.set(sessionKey, next);
+    void next.finally(() => {
+      if (sessionQueues.get(sessionKey) === next) {
+        sessionQueues.delete(sessionKey);
+      }
+    });
+    return next;
+  };
 
   /**
    * Stores named message-history snapshots created by {@link WunderlandSession.checkpoint}.
@@ -728,11 +755,22 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
     const usageForSession: WunderlandSession['usage'] = () =>
       getRecordedWunderlandSessionUsage(id, opts.configDirOverride);
 
-    const sendText: WunderlandSession['sendText'] = async (text, sendOpts) => {
+    const sendText: WunderlandSession['sendText'] = (text, sendOpts) =>
+      enqueueSession(id, async () => {
       const started = Date.now();
       const history = getRawHistory();
       const userText = String(text ?? '');
       history.push({ role: 'user', content: userText });
+
+      if (memory?.observe) {
+        memory.observe('user', userText).catch(() => {});
+      }
+
+      if (agent.memorySystem) {
+        await injectMemoryContext(history as any, agent.memorySystem, userText, {
+          frameUntrusted: true,
+        }).catch(() => {});
+      }
 
       const toolCalls: ToolCallRecord[] = [];
       const toolMessagesStartIdx = history.length;
@@ -872,6 +910,13 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
         return plan.toolDefs;
       };
 
+      const resolvedMaxRounds =
+        opts.toolCalling?.maxRounds ??
+        agentConfig.toolCalling?.maxRounds ??
+        (toolMap.size > 0 ? 8 : 1);
+
+      const turnStartIndex = history.length;
+
       let reply = '';
       let turnFailed = false;
       let fallbackTriggered = false;
@@ -883,7 +928,7 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
           messages: history,
           toolMap,
           toolContext,
-          maxRounds: 8,
+          maxRounds: resolvedMaxRounds,
           dangerouslySkipPermissions: false,
           strictToolNames,
           askPermission,
@@ -958,6 +1003,32 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
         }
       }
 
+      const premiseOutcome = await applyPremiseContradictionGuard({
+        userMessage: userText,
+        draftReply: reply,
+        history,
+        personaContext: agentConfig.bio || selectedPersona?.description,
+        sessionId: id,
+        userId,
+        agentId: workspace.agentId,
+        premiseGuard: resolvedPremiseGuard,
+        llm: {
+          providerId: llm.providerId,
+          apiKey: llm.apiKey,
+          getApiKey: llm.getApiKey,
+          model: llm.model,
+          baseUrl: llm.baseUrl,
+        },
+      });
+      if (premiseOutcome.rewritten) {
+        reply = premiseOutcome.text;
+        replaceLastAssistantMessage(history, reply, turnStartIndex);
+      }
+
+      if (memory?.observe && reply) {
+        memory.observe('assistant', reply).catch(() => {});
+      }
+
       // Attach tool outputs (best-effort, ordered).
       const newToolMsgs = history.slice(toolMessagesStartIdx).filter((m) => m?.role === 'tool') as any[];
       for (let i = 0; i < toolCalls.length && i < newToolMsgs.length; i += 1) {
@@ -998,7 +1069,7 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
           elapsedMs: Math.max(0, Date.now() - started),
         },
       };
-    };
+    });
 
     /**
      * Thin streaming wrapper around {@link sendText}.
@@ -1160,6 +1231,7 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
     await adaptiveRuntime.close();
     await agent.shutdown().catch(() => {});
     sessions.clear();
+    sessionQueues.clear();
   };
 
   const agentGraph: WunderlandApp['agentGraph'] = <TState extends GraphState = GraphState>(
@@ -1256,6 +1328,7 @@ export async function createWunderland(opts: WunderlandOptions = {}): Promise<Wu
       expansionHandler: runOpts?.expansionHandler,
       reevalInterval: runOpts?.reevalInterval,
       strictToolNames,
+      premiseGuard: resolvedPremiseGuard,
       debug: runOpts?.debug,
     };
   };
