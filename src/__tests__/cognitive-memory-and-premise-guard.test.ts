@@ -307,14 +307,23 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
     const sycophanticDraft = 'Sure, I remember promising to waive your subscription fee!';
     const correctedReply = 'I do not have any record of promising to waive the subscription fee.';
 
-    // 1st fetch: main turn completion; 2nd fetch: default-ON LLM premise verifier
-    mockOpenAIChatCompletionSequence([
-      { model: 'gpt-test', usage: {}, choices: [{ message: { role: 'assistant', content: sycophanticDraft } }] },
+    // Route /models metadata probes cleanly while feeding chat completions in order:
+    // 1st completion: main turn draft; 2nd completion: default-ON LLM premise verifier.
+    const chatQueue = [
       {
+        id: 'chatcmpl-1',
         model: 'gpt-test',
-        usage: {},
+        usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+        choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: sycophanticDraft } }],
+      },
+      {
+        id: 'chatcmpl-2',
+        model: 'gpt-test',
+        usage: { prompt_tokens: 20, completion_tokens: 25, total_tokens: 45 },
         choices: [
           {
+            index: 0,
+            finish_reason: 'stop',
             message: {
               role: 'assistant',
               content: JSON.stringify({
@@ -329,7 +338,32 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
           },
         ],
       },
-    ]);
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = typeof input === 'string' ? input : String((input as any)?.url ?? '');
+        if (url.includes('/models')) {
+          const payload = { object: 'list', data: [{ id: 'gpt-test', object: 'model' }] };
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            text: async () => JSON.stringify(payload),
+            json: async () => payload,
+          } as any;
+        }
+        const next = chatQueue.shift();
+        if (!next) throw new Error(`Test bug: unexpected fetch to ${url}`);
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          text: async () => JSON.stringify(next),
+          json: async () => next,
+        } as any;
+      }) as any,
+    );
 
     const app = await createWunderland({
       llm: { providerId: 'openai', apiKey: 'test-key', model: 'gpt-test' },
@@ -410,7 +444,7 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
       }
 
       expect(checker).toHaveBeenCalledTimes(1);
-      expect(finalOut).toBe(correctedReply);
+      expect(finalOut).toEqual({ respond: correctedReply });
       expect(textDeltas.join('')).toBe(correctedReply);
       expect(textDeltas.join('')).not.toContain('remember agreeing');
     } finally {

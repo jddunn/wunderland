@@ -120,11 +120,12 @@ export interface CognitiveMemoryInitResult {
 const DEFAULT_MOOD = { valence: 0, arousal: 0, dominance: 0 };
 
 function sanitizeBrainFilenameSegment(raw: string): string {
-  const cleaned = String(raw ?? '')
-    .replace(/[^a-zA-Z0-9._-]+/g, '_')
-    .replace(/^\.+/, '')
-    .replace(/\.+$/, '');
-  return cleaned || 'agent';
+  const normalized = String(raw ?? '').replace(/[^a-zA-Z0-9._-]+/g, '_');
+  let start = 0;
+  let end = normalized.length;
+  while (start < end && normalized[start] === '.') start += 1;
+  while (end > start && normalized[end - 1] === '.') end -= 1;
+  return normalized.slice(start, end) || 'agent';
 }
 
 function resolveEmbeddingProvider(llm: CognitiveMemoryInitConfig['llm']): {
