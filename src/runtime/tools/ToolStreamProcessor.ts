@@ -65,7 +65,7 @@ export interface StreamToolCallingTurnOpts {
   providerId?: string;
   /** API key (or promise resolving to one) for the LLM provider. */
   apiKey: string | Promise<string>;
-  /** Model name/ID (e.g. `'gpt-4o-mini'`, `'llama3'`). */
+  /** Model name/ID (e.g. `'gpt-6-luna'`, `'llama3'`). */
   model: string;
   /**
    * Mutable conversation history. The streaming function appends assistant
@@ -206,7 +206,7 @@ export interface StreamToolCallingTurnOpts {
  * const gen = streamToolCallingTurn({
  *   providerId: 'openai',
  *   apiKey: process.env.OPENAI_API_KEY!,
- *   model: 'gpt-4o-mini',
+ *   model: 'gpt-6-luna',
  *   messages: [{ role: 'user', content: 'Hello' }],
  *   toolMap: myToolMap,
  *   toolContext: {},

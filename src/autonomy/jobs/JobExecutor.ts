@@ -18,6 +18,7 @@
 import type { Deliverable } from './QualityChecker.js';
 import { QualityChecker, type QualityCheckResult, type QualityCheckerConfig } from './QualityChecker.js';
 import { DeliverableManager, type DeliverableManagerConfig } from './DeliverableManager.js';
+import { chatSettings } from '../../platform/config/openai-request.js';
 import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
 import { operationIdHeaders } from '../../platform/config/operation-id.js';
 
@@ -432,7 +433,7 @@ Output format: Wrap deliverables in <DELIVERABLE type="code|report|data">...</DE
     const prompt = this.buildJobPrompt(job);
     const isOpenRouter = !process.env.OPENAI_API_KEY && !!process.env.OPENROUTER_API_KEY;
     const baseUrl = baseUrlFor(isOpenRouter ? 'openrouter' : 'openai');
-    const model = process.env.JOB_EXECUTOR_MODEL || (isOpenRouter ? 'anthropic/claude-sonnet-5.5' : 'gpt-4o');
+    const model = process.env.JOB_EXECUTOR_MODEL || (isOpenRouter ? 'anthropic/claude-sonnet-5.5' : 'gpt-6.2-sol');
 
     try {
       const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -449,10 +450,9 @@ Output format: Wrap deliverables in <DELIVERABLE type="code|report|data">...</DE
             { role: 'system', content: 'You are a skilled agent executing a job. Produce high-quality deliverables. Wrap output in <DELIVERABLE type="code|report|data">...</DELIVERABLE> tags.' },
             { role: 'user', content: prompt },
           ],
-          max_tokens: 4096,
           ...(/^anthropic\/claude-(?:haiku|sonnet|opus)-5\.5(?:$|:)/.test(model)
-            ? { reasoning: { effort: 'low' } }
-            : { temperature: 0.3 }),
+            ? { max_tokens: 4096, reasoning: { effort: 'low' } }
+            : chatSettings(model, baseUrl, { maxTokens: 4096, temperature: 0.3 })),
         }),
       });
 

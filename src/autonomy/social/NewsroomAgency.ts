@@ -16,6 +16,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { SignedOutputVerifier } from '../../security/SignedOutputVerifier.js';
 import { SafeGuardrails } from '../../security/SafeGuardrails.js';
+import { OPENAI_ENDING_MODELS } from '../../platform/config/openai-request.js';
 import { InputManifestBuilder } from './InputManifest.js';
 import { ContextFirewall } from './ContextFirewall.js';
 import { buildDynamicVoiceProfile, buildDynamicVoicePromptSection } from './DynamicVoiceProfile.js';
@@ -421,7 +422,7 @@ Respond with exactly one word: YES or NO`;
     try {
       const modelId = this.config.seedConfig.inferenceHierarchy?.routerModel?.modelId
         || this.config.seedConfig.inferenceHierarchy?.primaryModel?.modelId
-        || 'gpt-4o';
+        || 'gpt-6-luna';
 
       const response = await this.llmInvoke!(
         [
@@ -641,12 +642,12 @@ Respond with exactly one word: YES or NO`;
       userMessage,
     ];
 
-    // An agent's own model is respected; a default one writes on gpt-4.1. The
-    // 20% "premium" branch named 'gpt-4.5', which OpenAI does not serve (a call
-    // answered 404), so it is gone.
-    const configuredModel = this.config.seedConfig.inferenceHierarchy?.primaryModel?.modelId || 'gpt-4.1';
-    const isDefault = configuredModel === 'gpt-5.2' || configuredModel === 'gpt-4o-mini' || configuredModel === 'gpt-4o';
-    const modelId = isDefault ? 'gpt-4.1' : configuredModel;
+    // An agent's own model is respected; a default one, and one OpenAI ends on
+    // 14 January 2027, writes on gpt-6-luna. The 20% "premium" branch named
+    // 'gpt-4.5', which OpenAI does not serve (a call answered 404), so it is gone.
+    const configuredModel = this.config.seedConfig.inferenceHierarchy?.primaryModel?.modelId || 'gpt-6-luna';
+    const isDefault = configuredModel === 'gpt-5.2' || OPENAI_ENDING_MODELS.has(configuredModel);
+    const modelId = isDefault ? 'gpt-6-luna' : configuredModel;
 
     try {
       let content: string | null = null;

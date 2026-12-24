@@ -263,8 +263,7 @@ wunderland v0.27.0
 
              Provider              Label                 Key Status        Models
        ──    ──────────────────    ──────────────────    ──────────────    ────────────────────────
-       ✓     openai                OpenAI                configured        gpt-4o, gpt-4o-mini,
-                                                                           gpt-4.1, gpt-4.1-mini
+       ✓     openai                OpenAI                configured        gpt-6-luna, gpt-6.2-sol
        ✓     anthropic             Anthropic             configured        claude-sonnet-5-5
                                                                            claude-haiku-5-5
                                                                            claude-opus-5-5
@@ -276,7 +275,7 @@ wunderland v0.27.0
        ○     gemini                Google Gemini         not set           gemini-3.8-flash,
                                                                            gemini-3.5-flash-lite,
                                                                            gemini-2.5-pro
-       ○     github-copilot        GitHub Copilot        not set           gpt-4o, gpt-4o-mini
+       ○     github-copilot        GitHub Copilot        not set           gpt-6-luna, gpt-6.2-sol
        ○     minimax               Minimax               not set           MiniMax-M2.1,
                                                                            MiniMax-VL-01
        ○     qwen                  Qwen                  not set           qwen-max, qwen-turbo
@@ -971,7 +970,7 @@ Running `wunderland` with no arguments in a TTY launches an interactive dashboar
 ```
 ┌─ WUNDERLAND v0.27.0 ──────────────────────────────────────┐
 │                                                            │
-│  ◆ Agent: not configured     ◆ LLM: openai / gpt-4o-mini  │
+│  ◆ Agent: not configured     ◆ LLM: openai / gpt-6-luna   │
 │                                                            │
 │  ┌─ Quick Actions ────────────────────────────────────────┐ │
 │  │ > Start agent server                         [enter]   │ │

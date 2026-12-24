@@ -13,13 +13,13 @@
 
 /** Known provider IDs and their corresponding small/cheap models. */
 const SMALL_MODEL_MAP: Record<string, string> = {
-  openai: 'gpt-4o-mini',
+  openai: 'gpt-6-luna',
   anthropic: 'claude-haiku-5-5',
   ollama: 'llama3.2:3b',
   openrouter: 'auto',
   bedrock: 'anthropic.claude-haiku',
   gemini: 'gemini-3.5-flash-lite',
-  'github-copilot': 'gpt-4o-mini',
+  'github-copilot': 'gpt-6-luna',
   minimax: 'MiniMax-VL-01',
   qwen: 'qwen-turbo',
   moonshot: 'kimi-k2-instant',
@@ -43,13 +43,13 @@ const SMALL_MODEL_MAP: Record<string, string> = {
 
 /** Default model IDs per provider (the primary/powerful model). */
 const DEFAULT_MODEL_MAP: Record<string, string> = {
-  openai: 'gpt-4o',
+  openai: 'gpt-6-luna',
   anthropic: 'claude-sonnet-5-5',
   ollama: 'llama3',
   openrouter: 'auto',
   bedrock: 'anthropic.claude-sonnet',
   gemini: 'gemini-3.8-flash',
-  'github-copilot': 'gpt-4o',
+  'github-copilot': 'gpt-6-luna',
   minimax: 'MiniMax-M2.1',
   qwen: 'qwen-max',
   moonshot: 'kimi-k2.5',
@@ -116,7 +116,7 @@ export interface SmallModelResolverConfig {
  * ```typescript
  * const resolver = new SmallModelResolver({ primaryProvider: 'openai' });
  * const model = resolver.resolveSmall();
- * // => { providerId: 'openai', modelId: 'gpt-4o-mini' }
+ * // => { providerId: 'openai', modelId: 'gpt-6-luna' }
  * ```
  */
 export class SmallModelResolver {

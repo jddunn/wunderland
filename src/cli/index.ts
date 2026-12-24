@@ -345,7 +345,7 @@ const COMMAND_HELP: Record<string, CommandHelpEntry> = {
   models: {
     summary: 'Inspect or change provider/model defaults.',
     usage: ['wunderland models [list|set-default|test] [options]'],
-    examples: ['wunderland models list', 'wunderland models set-default openai gpt-4o'],
+    examples: ['wunderland models list', 'wunderland models set-default openai gpt-6-luna'],
   },
   voice: {
     summary: 'Inspect voice providers, list STT/TTS stacks, and test synthesis.',

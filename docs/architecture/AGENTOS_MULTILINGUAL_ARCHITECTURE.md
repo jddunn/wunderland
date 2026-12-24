@@ -257,7 +257,7 @@ const config: AgentOSConfig = {
     pivotLanguage: 'en',
     autoDetect: true,
     detectionProviders: [ { id: 'fast_cld3' }, { id: 'llm_probability' } ],
-  translationProviders: [ { id: 'openai_chat', params: { model: 'gpt-4o-mini' } }, { id: 'deepl' } ],
+  translationProviders: [ { id: 'openai_chat', params: { model: 'gpt-6-luna' } }, { id: 'deepl' } ],
     enableCrossLingualRAG: true,
     enableStreamingTranslation: false,
     maxTranslationLatencyMs: 1500,

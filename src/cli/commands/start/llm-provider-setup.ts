@@ -118,7 +118,7 @@ export async function setupLlmProvider(ctx: any): Promise<boolean> {
   // ANTHROPIC_BASE_URL, OPENROUTER_BASE_URL), else to the provider's own root.
   const fallbackCandidates: Array<{ id: string; config: LLMProviderConfig }> = fallbackChain.map((fb) => {
     if (fb.provider === 'openai') {
-      return { id: 'openai', config: { apiKey: process.env['OPENAI_API_KEY']!, model: fb.model ?? 'gpt-4o-mini', baseUrl: baseUrlFor('openai') } };
+      return { id: 'openai', config: { apiKey: process.env['OPENAI_API_KEY']!, model: fb.model ?? 'gpt-6-luna', baseUrl: baseUrlFor('openai') } };
     }
     if (fb.provider === 'anthropic') {
       // The candidate speaks Anthropic's OpenAI-compatible endpoint
@@ -268,7 +268,7 @@ export async function setupLlmProvider(ctx: any): Promise<boolean> {
     try {
       const { hitl } = await import('@framers/agentos');
       const judgeHandler = hitl.llmJudge({
-        model: (cfg?.hitl as any)?.judgeModel || 'gpt-4o-mini',
+        model: (cfg?.hitl as any)?.judgeModel || 'gpt-6-luna',
         provider: judgeProvider,
         criteria:
           (cfg?.hitl as any)?.judgeCriteria ||

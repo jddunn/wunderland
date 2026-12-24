@@ -814,14 +814,14 @@
       "category": "integration",
       "providerId": "openai",
       "displayName": "OpenAI",
-      "description": "OpenAI API \u2014 GPT-4o, GPT-4.1, o-series reasoning models.",
+      "description": "OpenAI API \u2014 GPT-6 and GPT-5 models.",
       "requiredSecrets": [
         "openai.apiKey"
       ],
       "defaultPriority": 100,
       "available": true,
-      "defaultModel": "gpt-4o",
-      "smallModel": "gpt-4o-mini",
+      "defaultModel": "gpt-6-luna",
+      "smallModel": "gpt-6-luna",
       "apiBaseUrl": "https://api.openai.com/v1"
     },
     {
@@ -899,8 +899,8 @@
       ],
       "defaultPriority": 70,
       "available": true,
-      "defaultModel": "gpt-4o",
-      "smallModel": "gpt-4o-mini",
+      "defaultModel": "gpt-6-luna",
+      "smallModel": "gpt-6-luna",
       "apiBaseUrl": "https://api.githubcopilot.com"
     },
     {

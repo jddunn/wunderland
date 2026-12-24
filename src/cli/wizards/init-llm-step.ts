@@ -18,7 +18,7 @@ export interface InitLlmResult {
   apiKeys: Record<string, string>;
   /** Selected LLM provider ID (e.g., 'openai') */
   llmProvider: string;
-  /** Selected model ID (e.g., 'gpt-4o-mini') */
+  /** Selected model ID (e.g., 'gpt-6-luna') */
   llmModel: string;
   /** Auth method: 'api-key' (default) or 'oauth' for subscription-based tokens. */
   llmAuthMethod?: 'api-key' | 'oauth';
@@ -109,7 +109,7 @@ export async function runInitLlmStep(opts: InitLlmStepOptions = {}): Promise<Ini
 
     selectedProvider = choosePreferredProviderId(detected.map((d) => d.id));
     const provDef = SUPPORTED_LLM_PROVIDERS.find((p) => p.id === selectedProvider);
-    const selectedModel = (provDef?.models?.[0] as string | undefined) || 'gpt-4o';
+    const selectedModel = (provDef?.models?.[0] as string | undefined) || 'gpt-6-luna';
 
     fmt.blank();
     fmt.ok(`Provider: ${accent(selectedProvider)}  Model: ${accent(selectedModel)}`);
@@ -278,7 +278,7 @@ export async function runInitLlmStep(opts: InitLlmStepOptions = {}): Promise<Ini
   }
 
   if (!selectedModel && provDef) {
-    selectedModel = provDef.models[0] as string || 'gpt-4o';
+    selectedModel = provDef.models[0] as string || 'gpt-6-luna';
   }
 
   fmt.blank();

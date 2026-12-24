@@ -39,6 +39,7 @@ import type {
 import type { WunderlandAgentRagConfig } from '../../channels/api/types.js';
 import type { MemorySystem } from '../../memory/index.js';
 import type { IVectorStore, IEmbeddingManager } from '@framers/agentos';
+import { chatSettings } from '../../platform/config/openai-request.js';
 import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
 import { operationIdHeaders } from '../../platform/config/operation-id.js';
 import {
@@ -329,7 +330,7 @@ function normalizeModel(
  */
 function buildCliQueryRouterConfig(opts: CliQueryRouterOptions): QueryRouterConfig {
   const useOR = shouldUseOpenRouter(opts.model);
-  const standardModel = normalizeModel(opts.model, useOR, 'gpt-4o-mini');
+  const standardModel = normalizeModel(opts.model, useOR, 'gpt-6-luna');
 
   // Provider config
   const apiKey =
@@ -376,7 +377,7 @@ function buildCliQueryRouterConfig(opts: CliQueryRouterOptions): QueryRouterConf
     knowledgeCorpus: corpusPaths,
     classifierModel: standardModel,
     generationModel: standardModel,
-    generationModelDeep: normalizeModel(opts.modelDeep, useOR, 'gpt-4o'),
+    generationModelDeep: normalizeModel(opts.modelDeep, useOR, 'gpt-6.2-sol'),
     apiKey,
     baseUrl,
     embeddingApiKey,
@@ -436,15 +437,16 @@ export function createChatLlmCaller(opts: {
 }): (prompt: string) => Promise<string> {
   return async (prompt: string) => {
     const { default: OpenAI } = await import('openai');
+    const baseUrl = opts.baseUrl || baseUrlFor('openai')!;
     const client = new OpenAI({
       apiKey: opts.apiKey,
-      baseURL: opts.baseUrl || baseUrlFor('openai'),
+      baseURL: baseUrl,
       defaultHeaders: operationIdHeaders(),
     });
     const resp = await client.chat.completions.create({
       model: opts.model,
       messages: [{ role: 'user', content: prompt }],
-      max_tokens: 512,
+      ...chatSettings(opts.model, baseUrl, { maxTokens: 512 }),
     });
     return resp.choices?.[0]?.message?.content ?? '';
   };

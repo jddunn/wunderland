@@ -39,7 +39,7 @@ languageConfig: {
   autoDetect: true,
   detectionProviderConfigs: [ { id: 'whisper_stub' } ],
   translationProviderConfigs: [
-    { id: 'openai_chat', params: { model: 'gpt-4o-mini' } },
+    { id: 'openai_chat', params: { model: 'gpt-6-luna' } },
     { id: 'deepl' }
   ],
   enableCaching: true,

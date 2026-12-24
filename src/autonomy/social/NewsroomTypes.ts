@@ -44,6 +44,12 @@ export interface LLMResponse {
 
 /**
  * Callback signature for invoking an LLM with tool-calling support.
+ *
+ * `options` uses the chat completions names of a model that does not reason. An
+ * agent with no model of its own asks for `gpt-6-luna`, which answers 400 to
+ * `max_tokens`, and to `temperature` and tools unless `reasoning_effort` is
+ * `none`: a callback that calls OpenAI itself sends `max_completion_tokens` and
+ * `reasoning_effort: 'none'`.
  */
 export type LLMInvokeCallback = (
   messages: LLMMessage[],

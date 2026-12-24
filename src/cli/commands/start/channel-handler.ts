@@ -847,7 +847,7 @@ export async function wireDiscordExtensions(ctx: ChannelRuntimeCtx): Promise<voi
           channelId: welcomeChannelId,
           openaiApiKey,
           systemPrompt: (cfg as any)?.systemPrompt || '',
-          model: 'gpt-4o',  // Always use gpt-4o for welcome messages — personalization quality matters
+          model: 'gpt-6.2-sol',  // The larger model for welcome messages: personalization quality matters
           // OpenAI's key, so OpenAI's base-URL variable.
           openaiBaseUrl: baseUrlFor('openai'),
         });
@@ -879,7 +879,7 @@ export async function wireDiscordExtensions(ctx: ChannelRuntimeCtx): Promise<voi
           openaiApiKey: openaiKeyPicks,
           systemPrompt: (cfg as any)?.systemPrompt || '',
           scraperApiUrl: scraperUrl,
-          model: 'gpt-4o',  // Always use gpt-4o for curated picks — quality matters
+          model: 'gpt-6.2-sol',  // The larger model for curated picks: quality matters
           openaiBaseUrl: baseUrlFor('openai'),
           newsBotToken: process.env.WUNDERBOT_NEWS_TOKEN,  // Post as "Wunderland News" bot
         });

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed: agents answer on OpenAI's GPT-5 and GPT-6 models, and no default names a model that ends on 14 January 2027
+
+The runtime sent every OpenAI model `max_tokens`, `temperature` and `tools` on `/v1/chat/completions`. GPT-5 and GPT-6 models answer 400 to that, so every turn on one failed. The request is now shaped per model:
+
+- `gpt-6-luna`, `gpt-6-sol`, `gpt-6.1-terra` and `gpt-5.1` to `gpt-5.6` get `max_completion_tokens` and `reasoning_effort: "none"`, with which they take `temperature` and tools.
+- `gpt-6.1-sol`, `gpt-6.2-sol` and the astra models always reason. They get low effort, no `temperature`, and 4,096 tokens of room on top of the output cap. A call with tools goes to `/v1/responses`, the only endpoint that takes it, and a streamed one arrives whole.
+- `openai/gpt-6-luna` on OpenRouter gets `reasoning: { "effort": "none" }`; every other OpenRouter request is unchanged, and so is every other provider's.
+
+OpenAI ends `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` on 14 January 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)). The defaults that named them name `gpt-6-luna`, and `gpt-6.2-sol` on four paths that send no tools: the Discord welcome and curated picks posts, the job executor's own LLM call and the query router's deep generator.
+
+Migration: a config that names one of the four models keeps it, and has to name another before that day. A host whose `LLMInvokeCallback` calls OpenAI itself now receives `gpt-6-luna` when the agent has no model of its own, and has to send it `max_completion_tokens` and `reasoning_effort: "none"`.
+
 ### Breaking: security alert emails carry an unsubscribe link, and need an address for it
 
 The alert emails `SafeGuardrails` sends through `emailConfig` had no unsubscribe link, no `List-Unsubscribe` header, and no way for a recipient to stop them. Now:

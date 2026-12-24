@@ -10,6 +10,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { chatSettings } from '../../platform/config/openai-request.js';
 import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
 import { operationIdHeaders } from '../../platform/config/operation-id.js';
 
@@ -200,7 +201,7 @@ function isTooSimilar(title: string, cache: CacheEntry[]): boolean {
 // ---------------------------------------------------------------------------
 
 export function createCuratedPicksHandler(config: CuratedPicksConfig) {
-  const model = config.model || 'gpt-4o';
+  const model = config.model || 'gpt-6.2-sol';
   const interval = config.intervalMs || BASE_INTERVAL;
   const cacheFile = config.cacheFile || CACHE_FILE;
   const openaiBaseUrl = (config.openaiBaseUrl || baseUrlFor('openai')).trim().replace(/\/+$/, '');
@@ -284,8 +285,7 @@ export function createCuratedPicksHandler(config: CuratedPicksConfig) {
             { role: 'system', content: CURATION_JUDGE_PROMPT },
             { role: 'user', content: judgePrompt },
           ],
-          max_tokens: 120,
-          temperature: 0.2,
+          ...chatSettings(model, openaiBaseUrl, { maxTokens: 120, temperature: 0.2 }),
         }),
       });
 
@@ -326,8 +326,7 @@ URL: ${article.url}`;
             { role: 'system', content: CURATION_COPY_PROMPT },
             { role: 'user', content: copyPrompt },
           ],
-          max_tokens: 260,
-          temperature: 0.95,
+          ...chatSettings(model, openaiBaseUrl, { maxTokens: 260, temperature: 0.95 }),
         }),
       });
 

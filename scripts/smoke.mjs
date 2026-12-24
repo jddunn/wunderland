@@ -58,7 +58,7 @@ const record = (name, ok, detail) => results.push({ name, ok, detail });
 
 try {
   const app = await createWunderland({
-    llm: { providerId: 'openai', model: 'gpt-4o-mini' },
+    llm: { providerId: 'openai', model: 'gpt-6-luna' },
   });
   const session = app.session();
   const turn = await session.sendText(`Respond with a single fresh adjective. Tag: ${DYN}.`);
