@@ -9,7 +9,7 @@ import { createWunderland } from '../src/public/index.js';
 
 async function main() {
   const app = await createWunderland({
-    llm: { providerId: 'openai', model: 'gpt-4o', apiKey: process.env.OPENAI_API_KEY! },
+    llm: { providerId: 'openai', model: 'gpt-6-luna', apiKey: process.env.OPENAI_API_KEY! },
   });
 
   console.log('LLM-as-Judge Pipeline Example');

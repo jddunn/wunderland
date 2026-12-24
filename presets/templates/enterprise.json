@@ -20,8 +20,8 @@
   },
   "inferenceDefaults": {
     "provider": "openai",
-    "primaryModel": "gpt-4o",
-    "routerModel": "gpt-4o-mini",
+    "primaryModel": "gpt-6-luna",
+    "routerModel": "gpt-6-luna",
     "temperature": 0.5
   },
   "suggestedSkills": ["web-search", "summarize", "healthcheck", "coding-agent", "github"],

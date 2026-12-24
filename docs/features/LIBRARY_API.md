@@ -291,7 +291,7 @@ Use your ChatGPT Plus/Pro subscription instead of a separate API key. The `llm.g
 const app = await createWunderland({
   agentConfig: {
     llmProvider: 'openai',
-    llmModel: 'gpt-4o',
+    llmModel: 'gpt-6-luna',
     llmAuthMethod: 'oauth',  // triggers OAuth token resolution
   },
   tools: 'none',
@@ -311,7 +311,7 @@ const app = await createWunderland({
   llm: {
     providerId: 'openai',
     apiKey: '',  // not used when getApiKey is set
-    model: 'gpt-4o',
+    model: 'gpt-6-luna',
     getApiKey: () => flow.getAccessToken(),  // dynamic token
   },
 });

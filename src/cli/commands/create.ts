@@ -37,7 +37,7 @@ export function describeCreateConfidence(conf: number | undefined): { level: Con
 
 function buildEnvExample(opts: { llmProvider?: string; llmModel?: string }): string {
   const provider = typeof opts.llmProvider === 'string' ? opts.llmProvider.trim().toLowerCase() : 'openai';
-  const model = typeof opts.llmModel === 'string' && opts.llmModel.trim() ? opts.llmModel.trim() : 'gpt-4o';
+  const model = typeof opts.llmModel === 'string' && opts.llmModel.trim() ? opts.llmModel.trim() : 'gpt-6-luna';
 
   const lines: string[] = ['# Copy to .env and fill in real values'];
 

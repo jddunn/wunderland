@@ -7,7 +7,7 @@
  * {
  *   "extensions": { "guardrails": ["self-harm-referral"] },
  *   "extensionOverrides": {
- *     "self-harm-referral": { "options": { "judgeModel": { "provider": "openai", "model": "gpt-4o-mini" } } }
+ *     "self-harm-referral": { "options": { "judgeModel": { "provider": "openai", "model": "gpt-6-luna" } } }
  *   }
  * }
  * ```

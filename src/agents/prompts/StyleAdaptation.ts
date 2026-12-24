@@ -113,7 +113,7 @@ User messages:
  * const engine = new StyleAdaptationEngine({
  *   invoker: async (prompt) => {
  *     const res = await openai.chat.completions.create({
- *       model: 'gpt-4o-mini',
+ *       model: 'gpt-6-luna',
  *       messages: [{ role: 'user', content: prompt }],
  *     });
  *     return res.choices[0].message.content ?? '';

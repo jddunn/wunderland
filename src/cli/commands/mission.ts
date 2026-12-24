@@ -722,7 +722,7 @@ async function runNaturalLanguageMission(
     }));
 
     // Parse explicit provider assignments from strategy string
-    // e.g. "claude for research, gpt-4o for writing" or just "balanced"
+    // e.g. "claude for research, gpt-6-luna for writing" or just "balanced"
     let strategyConfig: ProviderStrategyConfig;
     if (['best', 'cheapest', 'balanced'].includes(providerStrategy)) {
       strategyConfig = { strategy: providerStrategy as ProviderStrategyName };

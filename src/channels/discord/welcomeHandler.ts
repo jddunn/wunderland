@@ -1,7 +1,7 @@
 // @ts-nocheck
 /**
  * Welcome handler — generates personalized, on-brand welcome messages for new
- * Discord members using OpenAI (gpt-4o) and the Rabbit Hole AI personality.
+ * Discord members using OpenAI (gpt-6.2-sol) and the Rabbit Hole AI personality.
  * The request goes to OPENAI_BASE_URL when it is set.
  *
  * Fires AFTER onboarding completes (guildMemberUpdate: pending → not pending)
@@ -12,6 +12,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { chatSettings } from '../../platform/config/openai-request.js';
 import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
 import { operationIdHeaders } from '../../platform/config/operation-id.js';
 
@@ -79,7 +80,7 @@ export interface WelcomeConfig {
 }
 
 export function createWelcomeHandler(config: WelcomeConfig) {
-  const model = config.model || 'gpt-4o';
+  const model = config.model || 'gpt-6.2-sol';
   const openaiBaseUrl = (config.openaiBaseUrl || baseUrlFor('openai')).trim().replace(/\/+$/, '');
 
   /** Detect onboarding roles on a member. */
@@ -182,8 +183,7 @@ export function createWelcomeHandler(config: WelcomeConfig) {
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
           ],
-          max_tokens: 200,
-          temperature: 0.95,
+          ...chatSettings(model, openaiBaseUrl, { maxTokens: 200, temperature: 0.95 }),
         }),
       });
 

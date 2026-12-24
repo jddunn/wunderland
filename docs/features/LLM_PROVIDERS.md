@@ -26,7 +26,7 @@ wunderland init my-agent --provider openrouter
 
 | Provider | ID | Auth | Default Model | Endpoint |
 |----------|-----|------|---------------|----------|
-| OpenAI | `openai` | API key or OAuth | `gpt-4o` | `api.openai.com` |
+| OpenAI | `openai` | API key or OAuth | `gpt-6-luna` | `api.openai.com` |
 | Anthropic | `anthropic` | API key | `claude-sonnet-5-5` | `api.anthropic.com` |
 | Google Gemini | `gemini` | API key | `gemini-3.8-flash` | `generativelanguage.googleapis.com` |
 | Ollama | `ollama` | None | Auto-detected | `localhost:11434` (or remote) |
@@ -46,7 +46,7 @@ wunderland init my-agent --provider openrouter
 
 ```bash
 export OPENAI_API_KEY=sk-...
-wunderland init my-agent --provider openai --model gpt-4o
+wunderland init my-agent --provider openai --model gpt-6-luna
 ```
 
 Or during setup, paste the key when prompted.
@@ -55,10 +55,23 @@ Or during setup, paste the key when prompted.
 
 | Model | Best For |
 |-------|----------|
-| `gpt-4o` | General purpose, tool calling (recommended) |
-| `gpt-4o-mini` | Fast, cost-effective |
-| `gpt-6.2-sol` | Long-context reasoning |
-| `gpt-6-luna` | Reasoning at lower cost |
+| `gpt-6-luna` | General purpose, tool calling, fast and low cost (the default) |
+| `gpt-6.2-sol` | Harder work: it reasons before it answers |
+
+OpenAI ends `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` on 14 January 2027 and names `gpt-6-luna` as the replacement for each ([deprecations](https://developers.openai.com/api/docs/deprecations)). A config that names one of them has to name another model by then.
+
+### What each model is sent
+
+GPT-5 and GPT-6 models do not take the request older chat models take, so the runtime shapes it per model:
+
+| Model | Endpoint | Settings |
+|-------|----------|----------|
+| `gpt-6-luna`, `gpt-6-sol`, `gpt-6.1-terra`, `gpt-5.1` to `gpt-5.6` | `/chat/completions` | `max_completion_tokens`, `temperature`, `reasoning_effort: "none"` |
+| `gpt-6.1-sol`, `gpt-6.2-sol` and the astra models, no tools | `/chat/completions` | `max_completion_tokens`, `reasoning_effort: "low"` |
+| The same models with tools | `/responses` | `max_output_tokens`, `reasoning.effort: "low"`, `store: false` |
+| `gpt-4o`, `gpt-4.1` and other models | `/chat/completions` | `max_tokens`, `temperature` |
+
+The models of the second and third rows always reason, and OpenAI counts that against the output cap, so their cap is the runtime's own plus 4,096 tokens. A streamed turn with tools on one of them arrives whole, not token by token. An `OPENAI_BASE_URL` that names a gateway has to serve `/responses` for them.
 
 ### OAuth (ChatGPT Subscription)
 
@@ -234,12 +247,12 @@ Wunderland ignores spaces around a value and trailing slashes. Every Anthropic r
 
 The calls of `wunderland start` that follow the variables:
 
-- **The primary provider's turns**: a `/chat` request, a channel message, and the turn a webhook in `agent.config.json` `webhooks` wakes (`mode: "turn"`). Anthropic's go to `<ANTHROPIC_BASE_URL>/v1/messages`, OpenAI's and OpenRouter's to `<base>/chat/completions`.
+- **The primary provider's turns**: a `/chat` request, a channel message, and the turn a webhook in `agent.config.json` `webhooks` wakes (`mode: "turn"`). Anthropic's go to `<ANTHROPIC_BASE_URL>/v1/messages`, OpenAI's and OpenRouter's to `<base>/chat/completions`, or to `<OPENAI_BASE_URL>/responses` for a turn with tools on a model OpenAI serves only there ([above](#what-each-model-is-sent)).
 - **The fallback chain.** Each candidate goes to its own provider's variable. The Anthropic candidate uses Anthropic's OpenAI-compatible endpoint, `<ANTHROPIC_BASE_URL>/v1/chat/completions`. A `/chat` request, a channel message and a webhook turn fall back for every primary provider, Anthropic and Ollama included, when the primary's error warrants it (a 401, 403, 429, 5xx or network failure).
 - **The research classifier** that picks a chat request's research depth. An Anthropic primary uses the Messages API with `claude-haiku-5-5`. Other providers use their Chat Completions endpoint.
 - **The local `memory_read` tool.** Query embeddings go to `<OPENAI_BASE_URL>/embeddings` with `OPENAI_API_KEY`; the HyDE hypothesis call goes to the primary provider's base URL.
 - **The knowledge bootstrap** (the `knowledge/*.md` files seeded on start). Embeddings go to `<OPENAI_BASE_URL>/embeddings` with `OPENAI_API_KEY`.
-- **The Discord welcome and curated picks posts** (`feeds.channels.welcome`, and the curated picks channel). Both use `OPENAI_API_KEY` and `gpt-4o`, so both go to `<OPENAI_BASE_URL>/chat/completions` whatever the primary provider is.
+- **The Discord welcome and curated picks posts** (`feeds.channels.welcome`, and the curated picks channel). Both use `OPENAI_API_KEY` and `gpt-6.2-sol`, so both go to `<OPENAI_BASE_URL>/chat/completions` whatever the primary provider is.
 - **The capability discovery index.** An OpenAI or Anthropic primary embeds through OpenAI at `OPENAI_BASE_URL`; an OpenRouter primary embeds at `OPENROUTER_BASE_URL`. A `discovery.embeddingProvider` other than the primary provider embeds with that provider's own key and variable: `openai` with `OPENAI_API_KEY` at `OPENAI_BASE_URL`, `openrouter` with `OPENROUTER_API_KEY` at `OPENROUTER_BASE_URL`. With that key unset, the index is not built.
 - **The LLM judge** (`hitl.mode: "llm-judge"`) with `judgeProvider` set to `openai`, `anthropic` or `openrouter`. An Anthropic judge goes to `<ANTHROPIC_BASE_URL>/v1/messages`.
 
@@ -317,7 +330,7 @@ OLLAMA_MODEL=dolphin-llama3:8b           # Default Ollama model
 OLLAMA_REQUEST_TIMEOUT_MS=60000          # Request timeout
 
 # Model override (any provider)
-OPENAI_MODEL=gpt-4o                      # Override default model
+OPENAI_MODEL=gpt-6-luna                  # Override default model
 ```
 
 ---
@@ -328,7 +341,7 @@ OPENAI_MODEL=gpt-4o                      # Override default model
 ```json
 {
   "llmProvider": "openai",
-  "llmModel": "gpt-4o",
+  "llmModel": "gpt-6-luna",
   "llmAuthMethod": "api-key",
   "ollama": {
     "baseUrl": "http://localhost:11434",

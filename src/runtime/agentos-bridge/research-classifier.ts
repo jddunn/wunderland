@@ -2,7 +2,7 @@
 /**
  * @fileoverview LLM-as-a-judge query classifier for research depth routing.
  *
- * Uses a small/cheap model (gpt-4o-mini, claude-haiku, qwen2.5:3b) to classify
+ * Uses a small/cheap model (gpt-6-luna, claude-haiku, qwen2.5:3b) to classify
  * incoming queries into research depth tiers BEFORE the main LLM turn. This is
  * more reliable than prompt-based instructions because the main LLM can ignore them.
  *
@@ -16,6 +16,7 @@
  */
 
 import { operationIdHeaders } from '../../platform/config/operation-id.js';
+import { chatSettings } from '../../platform/config/openai-request.js';
 import { anthropicApiUrl, baseUrlFor } from '../../platform/config/provider-base-urls.js';
 
 export type ResearchDepth = 'none' | 'quick' | 'moderate' | 'deep';
@@ -73,7 +74,7 @@ export function resolveResearchClassifierModel(providerId?: string): string {
   if (providerId === 'ollama') return 'qwen2.5:3b';
   if (providerId === 'gemini') return 'gemini-3.5-flash-lite';
   if (providerId === 'anthropic') return 'claude-haiku-5-5';
-  return 'gpt-4o-mini';
+  return 'gpt-6-luna';
 }
 
 export function createResearchClassifierLlmCall(
@@ -122,8 +123,7 @@ export function createResearchClassifierLlmCall(
             { role: 'system', content: system },
             { role: 'user', content: user },
           ],
-          temperature: 0,
-          max_tokens: 100,
+          ...chatSettings(model, baseUrl, { maxTokens: 100, temperature: 0 }),
         }),
       },
     );

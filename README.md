@@ -468,7 +468,7 @@ Bundled examples:
 ```typescript
 import { createWunderland } from 'wunderland';
 
-const app = await createWunderland({ llm: { providerId: 'openai', model: 'gpt-4o' } });
+const app = await createWunderland({ llm: { providerId: 'openai', model: 'gpt-6-luna' } });
 
 // Load and compile a workflow
 const flow = await app.loadWorkflow('./research-pipeline.workflow.yaml');
@@ -579,7 +579,7 @@ Supports 13 LLM providers out of the box:
 
 | Provider | Default Model |
 |----------|---------------|
-| OpenAI | gpt-4o-mini |
+| OpenAI | gpt-6-luna |
 | Anthropic | claude-haiku |
 | Google | gemini-flash |
 | Ollama | auto-detected |
@@ -611,7 +611,7 @@ Or set `"llmAuthMethod": "oauth"` in `agent.config.json`:
 ```json
 {
   "llmProvider": "openai",
-  "llmModel": "gpt-4o",
+  "llmModel": "gpt-6-luna",
   "llmAuthMethod": "oauth"
 }
 ```

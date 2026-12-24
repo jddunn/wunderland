@@ -31,7 +31,7 @@ async function main() {
     llm: {
       providerId: 'openai',
       apiKey,
-      model: 'gpt-4o-mini',
+      model: 'gpt-6-luna',
     },
     askPermission: async (tool, args) => {
       console.log(`Tool requested: ${tool.name}`);

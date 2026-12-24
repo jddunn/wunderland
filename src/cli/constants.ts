@@ -32,7 +32,7 @@ export const CREDENTIALS_DIR_NAME = 'credentials';
 // ── LLM Providers ───────────────────────────────────────────────────────────
 
 export const LLM_PROVIDERS = [
-  { id: 'openai', label: 'OpenAI', envVar: 'OPENAI_API_KEY', signupUrl: 'https://platform.openai.com/api-keys', docsUrl: 'https://developers.openai.com/api/docs', validationUrl: 'https://api.openai.com/v1/models', models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini'] },
+  { id: 'openai', label: 'OpenAI', envVar: 'OPENAI_API_KEY', signupUrl: 'https://platform.openai.com/api-keys', docsUrl: 'https://developers.openai.com/api/docs', validationUrl: 'https://api.openai.com/v1/models', models: ['gpt-6-luna', 'gpt-6.2-sol'] },
   { id: 'claude-code-cli', label: 'Claude Code CLI (Max subscription)', envVar: '', signupUrl: 'https://claude.ai/download', docsUrl: 'https://docs.anthropic.com/en/docs/claude-code', validationUrl: '', models: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'] },
   { id: 'gemini-cli', label: 'Gemini CLI (Google account)', envVar: '', signupUrl: 'https://www.npmjs.com/package/@google/gemini-cli', docsUrl: 'https://github.com/google-gemini/gemini-cli', validationUrl: '', models: ['gemini-3.8-flash', 'gemini-2.5-pro', 'gemini-3.5-flash-lite'] },
   { id: 'anthropic', label: 'Anthropic', envVar: 'ANTHROPIC_API_KEY', signupUrl: 'https://console.anthropic.com/settings/keys', docsUrl: 'https://platform.claude.com/docs/en/api/overview', validationUrl: 'https://api.anthropic.com/v1/messages', models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'] },
@@ -40,7 +40,7 @@ export const LLM_PROVIDERS = [
   { id: 'ollama', label: 'Ollama (local)', envVar: '', signupUrl: 'https://ollama.ai/download', docsUrl: 'https://docs.ollama.com/', validationUrl: '', models: ['qwen2.5:7b', 'qwen2.5:3b', 'llama3.3', 'gemma3:4b', 'mistral'] },
   { id: 'bedrock', label: 'AWS Bedrock', envVar: 'AWS_ACCESS_KEY_ID', signupUrl: 'https://console.aws.amazon.com/bedrock/', docsUrl: 'https://docs.aws.amazon.com/bedrock/latest/userguide/', validationUrl: '', models: ['anthropic.claude-sonnet', 'anthropic.claude-haiku'] },
   { id: 'gemini', label: 'Google Gemini', envVar: 'GEMINI_API_KEY', signupUrl: 'https://aistudio.google.com/apikey', docsUrl: 'https://ai.google.dev/gemini-api/docs', validationUrl: 'https://generativelanguage.googleapis.com/v1beta/models', models: ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-pro'] },
-  { id: 'github-copilot', label: 'GitHub Copilot', envVar: 'GITHUB_COPILOT_TOKEN', signupUrl: 'https://github.com/settings/copilot', docsUrl: 'https://docs.github.com/en/copilot', validationUrl: '', models: ['gpt-4o', 'gpt-4o-mini'] },
+  { id: 'github-copilot', label: 'GitHub Copilot', envVar: 'GITHUB_COPILOT_TOKEN', signupUrl: 'https://github.com/settings/copilot', docsUrl: 'https://docs.github.com/en/copilot', validationUrl: '', models: ['gpt-6-luna', 'gpt-6.2-sol'] },
   { id: 'minimax', label: 'Minimax', envVar: 'MINIMAX_API_KEY', signupUrl: 'https://platform.minimaxi.com/', docsUrl: 'https://platform.minimaxi.com/docs/llms.txt', validationUrl: '', models: ['MiniMax-M2.1', 'MiniMax-VL-01'] },
   { id: 'qwen', label: 'Qwen', envVar: 'QWEN_API_KEY', signupUrl: 'https://qwen.ai/home', docsUrl: 'https://qwen.ai/home', validationUrl: '', models: ['qwen-max', 'qwen-turbo'] },
   { id: 'moonshot', label: 'Moonshot', envVar: 'MOONSHOT_API_KEY', signupUrl: 'https://platform.moonshot.cn/', docsUrl: 'https://platform.moonshot.cn/docs/overview', validationUrl: '', models: ['kimi-k2.5', 'kimi-k2-instant'] },

@@ -112,7 +112,7 @@ A `packs` or `tools` that is not a list of names allows nothing of its kind, and
   "extensions": { "guardrails": ["self-harm-referral"] },
   "extensionOverrides": {
     "self-harm-referral": {
-      "options": { "judgeModel": { "provider": "openai", "model": "gpt-4o-mini" } }
+      "options": { "judgeModel": { "provider": "openai", "model": "gpt-6-luna" } }
     }
   }
 }

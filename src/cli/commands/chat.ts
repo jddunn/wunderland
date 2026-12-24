@@ -1430,7 +1430,7 @@ export default async function cmdChat(
               ? undefined
               : getSecretForJudge('openai.apiKey') || process.env['OPENAI_API_KEY'] || llmApiKey;
       const judgeHandler = hitl.llmJudge({
-        model: (cfg?.hitl as any)?.judgeModel || model || 'gpt-4o-mini',
+        model: (cfg?.hitl as any)?.judgeModel || model || 'gpt-6-luna',
         provider: judgeProvider,
         criteria:
           (cfg?.hitl as any)?.judgeCriteria ||

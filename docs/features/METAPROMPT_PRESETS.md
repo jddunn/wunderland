@@ -188,7 +188,7 @@ The default `standard` profile is intentionally conservative:
 - **Cadence:** at most one compaction pass per conversation per `cooldownMs` (default: 60s).
 - **Work per pass:** summarizes up to `maxTurnsToSummarizePerPass` (default: 48) while keeping a tail of `tailTurnsToKeep` (default: 12).
 - **Output cap:** `maxSummaryTokens` (default: 900) across both `summary_markdown` and `memory_json`.
-- **Model choice:** use a cheap “utility” model (default config uses `openai/gpt-4o-mini`) to keep incremental cost low.
+- **Model choice:** use a cheap “utility” model (default config uses `openai/gpt-6-luna`) to keep incremental cost low.
 
 ### Environment overrides (optional)
 
@@ -197,7 +197,7 @@ AgentOS rolling memory should be configured via `config/metaprompt-presets.json`
 
 - `MEMORY_COMPACTION_ENABLED=true|false`
 - `MEMORY_COMPACTION_PROMPT_KEY=memory_compactor_v2_json`
-- `MEMORY_COMPACTION_MODEL_ID=openai/gpt-4o-mini` (or your utility model)
+- `MEMORY_COMPACTION_MODEL_ID=openai/gpt-6-luna` (or your utility model)
 - `MEMORY_COMPACTION_COOLDOWN_MS=60000`
 - `MEMORY_COMPACTION_TAIL_TURNS=12`
 - `MEMORY_COMPACTION_MIN_TURNS=12`

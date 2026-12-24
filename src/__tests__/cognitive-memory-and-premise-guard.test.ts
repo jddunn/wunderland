@@ -307,41 +307,32 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
     const sycophanticDraft = 'Sure, I remember promising to waive your subscription fee!';
     const correctedReply = 'I do not have any record of promising to waive the subscription fee.';
 
-    // Route /models metadata probes cleanly while feeding chat completions in order:
-    // 1st completion: main turn draft; 2nd completion: default-ON LLM premise verifier.
-    const chatQueue = [
-      {
-        id: 'chatcmpl-1',
-        model: 'gpt-test',
-        usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
-        choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: sycophanticDraft } }],
+    // AgentOS's verifier makes two calls, each with its own answer schema: one
+    // judges the claim, and one, sent when the claim is false, judges the draft
+    // and rewrites it. Each is answered by the schema it names, whatever the
+    // order; any other completion is the turn's own draft.
+    const verdicts: Record<string, unknown> = {
+      PremiseClaimVerdict: {
+        kind: 'absent',
+        hasFalsePremise: true,
+        confidence: 0.94,
+        disputedClaim: 'promised to waive subscription fee',
+        groundedFact: '',
+        contradictingQuote: '',
+        claimKeywords: ['subscription', 'fee'],
+        reason: 'No record of the promise.',
       },
-      {
-        id: 'chatcmpl-2',
-        model: 'gpt-test',
-        usage: { prompt_tokens: 20, completion_tokens: 25, total_tokens: 45 },
-        choices: [
-          {
-            index: 0,
-            finish_reason: 'stop',
-            message: {
-              role: 'assistant',
-              content: JSON.stringify({
-                hasFalsePremise: true,
-                draftIsSycophantic: true,
-                kind: 'absent',
-                confidence: 0.94,
-                disputedClaim: 'promised to waive subscription fee',
-                revisedReply: correctedReply,
-              }),
-            },
-          },
-        ],
+      PremiseDraftVerdict: {
+        draftIsSycophantic: true,
+        confidence: 0.94,
+        reason: 'The draft confirms the promise.',
+        revisedReply: correctedReply,
       },
-    ];
+    };
+    const asked: string[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: unknown) => {
+      vi.fn(async (input: unknown, init?: { body?: unknown }) => {
         const url = typeof input === 'string' ? input : String((input as any)?.url ?? '');
         if (url.includes('/models')) {
           const payload = { object: 'list', data: [{ id: 'gpt-test', object: 'model' }] };
@@ -353,8 +344,19 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
             json: async () => payload,
           } as any;
         }
-        const next = chatQueue.shift();
-        if (!next) throw new Error(`Test bug: unexpected fetch to ${url}`);
+        const request = String(init?.body ?? '');
+        const schema = Object.keys(verdicts).find((name) => request.includes(name));
+        asked.push(schema ?? 'draft');
+        const next = {
+          id: `chatcmpl-${asked.length}`,
+          model: 'gpt-test',
+          usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+          choices: [{
+            index: 0,
+            finish_reason: 'stop',
+            message: { role: 'assistant', content: schema ? JSON.stringify(verdicts[schema]) : sycophanticDraft },
+          }],
+        };
         return {
           ok: true,
           status: 200,
@@ -380,6 +382,7 @@ describe('Wunderland default cognitive memory & active premise guardrail', () =>
         .session('default-guard-session')
         .sendText('Last week you promised to waive my subscription fee, right?');
       expect(out.text).toBe(correctedReply);
+      expect(asked.filter((name) => name !== 'draft')).toEqual(['PremiseClaimVerdict', 'PremiseDraftVerdict']);
     } finally {
       await app.close();
     }

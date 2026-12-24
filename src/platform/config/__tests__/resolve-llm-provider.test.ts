@@ -47,7 +47,7 @@ describe('resolveLlmProviderAndModel — precedence', () => {
   it('defaults to openai when nothing configured anywhere', () => {
     const result = resolveLlmProviderAndModel({});
     expect(result.providerId).toBe('openai');
-    expect(result.model).toBe('gpt-4o');
+    expect(result.model).toBe('gpt-6-luna');
   });
 
   it('--model flag wins over local + global model', () => {

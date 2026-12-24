@@ -10,11 +10,11 @@ import { SmallModelResolver } from '../SmallModelResolver.js';
 // ── resolveSmall: known providers ───────────────────────────────────────────
 
 describe('SmallModelResolver.resolveSmall', () => {
-  it('OpenAI primary resolves to gpt-4o-mini', () => {
+  it('OpenAI primary resolves to gpt-6-luna', () => {
     const resolver = new SmallModelResolver({ primaryProvider: 'openai' });
     const result = resolver.resolveSmall();
     expect(result.providerId).toBe('openai');
-    expect(result.modelId).toBe('gpt-4o-mini');
+    expect(result.modelId).toBe('gpt-6-luna');
   });
 
   it('Anthropic primary resolves to claude-haiku-5-5', () => {
@@ -84,7 +84,7 @@ describe('SmallModelResolver fallback for unknown providers', () => {
     });
     const result = resolver.resolveSmall();
     expect(result.providerId).toBe('openai');
-    expect(result.modelId).toBe('gpt-4o-mini');
+    expect(result.modelId).toBe('gpt-6-luna');
   });
 
   it('unknown provider uses custom fallback model override', () => {
@@ -126,11 +126,11 @@ describe('SmallModelResolver smallModelOverride', () => {
 // ── resolveDefault ──────────────────────────────────────────────────────────
 
 describe('SmallModelResolver.resolveDefault', () => {
-  it('OpenAI returns gpt-4o', () => {
+  it('OpenAI returns gpt-6-luna', () => {
     const resolver = new SmallModelResolver({ primaryProvider: 'openai' });
     const result = resolver.resolveDefault();
     expect(result.providerId).toBe('openai');
-    expect(result.modelId).toBe('gpt-4o');
+    expect(result.modelId).toBe('gpt-6-luna');
   });
 
   it('Anthropic returns claude-sonnet-5-5', () => {
@@ -193,7 +193,7 @@ describe('SmallModelResolver.isKnownProvider', () => {
 describe('SmallModelResolver.getSmallModelMap', () => {
   it('returns a map with all known providers', () => {
     const map = SmallModelResolver.getSmallModelMap();
-    expect(map['openai']).toBe('gpt-4o-mini');
+    expect(map['openai']).toBe('gpt-6-luna');
     expect(map['anthropic']).toBe('claude-haiku-5-5');
     expect(map['ollama']).toBe('llama3.2:3b');
     expect(map['gemini']).toBe('gemini-3.5-flash-lite');
@@ -204,6 +204,6 @@ describe('SmallModelResolver.getSmallModelMap', () => {
     (map1 as Record<string, string>)['openai'] = 'MUTATED';
 
     const map2 = SmallModelResolver.getSmallModelMap();
-    expect(map2['openai']).toBe('gpt-4o-mini');
+    expect(map2['openai']).toBe('gpt-6-luna');
   });
 });

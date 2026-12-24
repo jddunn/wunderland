@@ -23,8 +23,8 @@ const TEXT_MODEL_ENV_KEYS: Record<WunderlandProviderId, string> = {
 };
 
 const TEXT_PROVIDER_DEFAULTS: Record<WunderlandProviderId, string> = {
-  openai: 'gpt-4o',
-  openrouter: 'openai/gpt-4o',
+  openai: 'gpt-6-luna',
+  openrouter: 'openai/gpt-6-luna',
   ollama: 'llama3.2',
   anthropic: 'claude-sonnet-5-5',
   gemini: 'gemini-3.8-flash',

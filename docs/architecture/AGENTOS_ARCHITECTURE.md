@@ -285,7 +285,7 @@ Every streaming response follows invariants:
 
 | Provider   | SDK/Protocol      | Default Model |
 | ---------- | ----------------- | ------------- |
-| OpenAI     | `openai` npm      | gpt-4o        |
+| OpenAI     | `openai` npm      | gpt-6-luna    |
 | Anthropic  | OpenAI-compatible | claude-sonnet |
 | Ollama     | REST API          | llama3        |
 | OpenRouter | REST API          | auto          |
@@ -304,7 +304,7 @@ Aggregators: venice, openrouter
 Maps each provider to its cheapest model for utility tasks (sentiment analysis, summarization, etc.):
 
 ```
-openai → gpt-4o-mini
+openai → gpt-6-luna
 anthropic → claude-haiku
 ollama → (local model)
 openrouter → cheapest available
@@ -687,7 +687,7 @@ This is the key innovation for infinite memory. Rather than just truncating old 
 ```typescript
 const DEFAULT_CONFIG: RollingSummaryCompactionConfig = {
   enabled: false, // Opt-in
-  modelId: 'gpt-4o-mini', // Cheapest model — this runs frequently
+  modelId: 'gpt-6-luna', // Cheapest model — this runs frequently
   cooldownMs: 60_000, // Min 60 seconds between compaction passes
   headMessagesToKeep: 2, // Preserve first 2 messages
   tailMessagesToKeep: 12, // Preserve last 12 messages
@@ -864,7 +864,7 @@ Here's exactly what happens when a user sends a message:
    ↓
 3. RollingSummaryCompactor.maybeCompact()
    ├─ If cooldown elapsed AND >= 12 unsummarized messages:
-   │   ├─ Call gpt-4o-mini with structured output prompt
+   │   ├─ Call gpt-6-luna with structured output prompt
    │   ├─ Get summary_markdown + memory_json
    │   ├─ Store in sessionMetadata
    │   └─ Push to IRollingSummaryMemorySink → vector store

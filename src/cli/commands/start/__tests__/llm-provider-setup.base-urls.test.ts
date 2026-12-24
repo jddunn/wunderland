@@ -22,6 +22,9 @@
  * LLM call and the other commands' provider calls read the same variables
  * through the same helpers. A channel message falls back like the `/chat` route
  * and the webhook turn, for every primary provider.
+ *
+ * The fake refuses what OpenAI refuses ({@link openAiRefusal}), so a turn on a
+ * GPT-6 model ends only when each of its requests has a shape that model takes.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { createServer, type Server } from 'node:http';
@@ -34,7 +37,7 @@ import { createLocalMemoryReadTool } from '../local-memory-tool.js';
 import { bootstrapRagKnowledge } from '../rag-bootstrap.js';
 import { handleInboundChannelMessage, wireDiscordExtensions } from '../channel-handler.js';
 import { dispatchRoute, resetWebhookRateLimiter } from '../routes/index.js';
-import { runToolCallingTurn, openaiChatWithTools } from '../../../../runtime/tools/tool-calling.js';
+import { runToolCallingTurn, streamToolCallingTurn, openaiChatWithTools } from '../../../../runtime/tools/tool-calling.js';
 import { chatCompletionsRequest, anthropicMessagesRequest, shouldFallback } from '../../../../runtime/tools/tool-helpers.js';
 import { resolveEmbeddingConfig, WunderlandDiscoveryManager } from '../../../../platform/discovery/WunderlandDiscoveryManager.js';
 import { createResearchClassifierLlmCall } from '../../../../runtime/agentos-bridge/research-classifier.js';
@@ -84,7 +87,7 @@ const ENV_VARS = [
 const OP_HEADER = 'x-rh-operation-id';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** The curated picks judge's and copywriter's answers (told apart by max_tokens). */
+/** The curated picks judge's and copywriter's answers (told apart by their system prompts). */
 const PICKS_JUDGE_TEXT = JSON.stringify({ index: 0 });
 const PICKS_COPY_TEXT = JSON.stringify({ hook: 'A hook', commentary: 'Some commentary' });
 
@@ -110,6 +113,71 @@ function anthropicSse(text: string, model: string): string {
   return events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('');
 }
 
+/** The tool the OpenAI tool turns offer, and what the fake says once it has the tool's result. */
+const WEATHER_TOOL = 'get_weather';
+const WEATHER_TEXT = 'It is snowing in Oslo.';
+
+/**
+ * The message OpenAI answers 400 with when a request holds something its model
+ * does not take, measured on 2026-12-24; `undefined` when it takes the request.
+ */
+function openAiRefusal(pathname: string, body: any): string | undefined {
+  const model = String(body?.model ?? '');
+  if (/^gpt-4/.test(model)) {
+    return 'reasoning_effort' in body ? 'Unrecognized request argument supplied: reasoning_effort' : undefined;
+  }
+  if (!/^gpt-[56]/.test(model)) return undefined;
+  if (pathname.endsWith('/responses')) {
+    const unknown = ['messages', 'max_tokens', 'max_completion_tokens', 'reasoning_effort', 'temperature'].find((key) => key in body);
+    return unknown ? `Unsupported parameter: '${unknown}' is not supported with this model.` : undefined;
+  }
+  for (const key of ['max_tokens', 'stop', 'top_p']) {
+    if (key in body) return `Unsupported parameter: '${key}' is not supported with this model.`;
+  }
+  const effort = body.reasoning_effort;
+  if (effort === 'none' && !/^gpt-(5\.\d|6-luna|6-sol|6\.1-terra)/.test(model)) {
+    return "Unsupported value: 'reasoning_effort' does not support 'none' with this model.";
+  }
+  if ('temperature' in body && effort !== 'none') {
+    return "Unsupported value: 'temperature' does not support this value with this model.";
+  }
+  if (body.tools?.length > 0 && effort !== 'none') {
+    return "On this model, function tools conflict with the requested 'reasoning_effort' in Chat Completions.";
+  }
+  return undefined;
+}
+
+/** The fake's answer to a request that offers the weather tool: the call, then the text once a result came back. */
+function weatherAnswer(pathname: string, body: any): { status: number; json: unknown; sse?: string } {
+  const id = 'call_weather';
+  const args = JSON.stringify({ city: 'Oslo' });
+  const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+  if (pathname.endsWith('/responses')) {
+    const answered = body.input.some((item: any) => item.type === 'function_call_output' && item.call_id === id);
+    return {
+      status: 200,
+      json: {
+        status: 'completed',
+        model: body.model,
+        output: answered
+          ? [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: WEATHER_TEXT }] }]
+          : [{ type: 'reasoning', summary: [] }, { type: 'function_call', call_id: id, name: WEATHER_TOOL, arguments: args }],
+        usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+      },
+    };
+  }
+  const answered = body.messages.some((message: any) => message.role === 'tool' && message.tool_call_id === id);
+  const message = answered
+    ? { role: 'assistant', content: WEATHER_TEXT }
+    : { role: 'assistant', content: null, tool_calls: [{ index: 0, id, type: 'function', function: { name: WEATHER_TOOL, arguments: args } }] };
+  const finish_reason = answered ? 'stop' : 'tool_calls';
+  if (body.stream === true) {
+    const chunk = { model: body.model, choices: [{ index: 0, delta: message, finish_reason }] };
+    return { status: 200, json: null, sse: `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n` };
+  }
+  return { status: 200, json: { model: body.model, choices: [{ index: 0, message, finish_reason }], usage } };
+}
+
 type Seen = { method: string; url: string; headers: Record<string, unknown>; body: any };
 
 /** Requests the fake provider server received (path only). */
@@ -126,6 +194,11 @@ function answer(method: string, url: string, body: any): { status: number; json:
   const pathname = url.split('?')[0] ?? '';
   if (pathname.includes('/down/')) {
     return { status: 503, json: { error: { message: 'unavailable' } } };
+  }
+  if (method === 'POST') {
+    const refusal = openAiRefusal(pathname, body);
+    if (refusal) return { status: 400, json: { error: { message: refusal, type: 'invalid_request_error' } } };
+    if (body?.tools?.some((tool: any) => (tool.function ?? tool).name === WEATHER_TOOL)) return weatherAnswer(pathname, body);
   }
   if (method === 'GET' && pathname.endsWith('/headlines')) {
     // The curated picks scraper: one headline per category, unique per request.
@@ -173,7 +246,7 @@ function answer(method: string, url: string, body: any): { status: number; json:
       json: {
         object: 'list',
         // OpenRouter's provider reads name, pricing and context_length from each row.
-        data: ['gpt-4o-mini', 'openai/gpt-4o-mini', 'text-embedding-3-small', 'openai/text-embedding-3-small'].map((id) => ({
+        data: ['gpt-6-luna', 'openai/gpt-6-luna', 'gpt-6.2-sol', 'openai/gpt-6.2-sol', 'text-embedding-3-small', 'openai/text-embedding-3-small'].map((id) => ({
           id,
           object: 'model',
           created: 0,
@@ -382,6 +455,77 @@ describe('start: the primary provider', () => {
     await runPrimaryTurn(ctx);
 
     expect(posts('/anthropic/').map((r) => r.url)).toEqual(['/anthropic/v1/messages']);
+    expect(escaped).toEqual([]);
+  });
+});
+
+describe('an OpenAI turn that calls a tool', () => {
+  const chat = '/openai/v1/chat/completions';
+  const cases: Array<[string, string]> = [
+    ['gpt-6-luna', chat],
+    ['gpt-6.2-sol', '/openai/v1/responses'],
+    ['gpt-5.4', chat],
+    ['gpt-4o-mini', chat],
+  ];
+
+  function weatherTurn(model: string) {
+    const execute = vi.fn(async () => ({ success: true, output: { sky: 'snow' } }));
+    return {
+      execute,
+      opts: {
+        providerId: 'openai',
+        apiKey: KEYS.OPENAI_API_KEY,
+        model,
+        messages: [
+          { role: 'system', content: 'You are helpful.' },
+          { role: 'user', content: 'What is the weather in Oslo?' },
+        ],
+        toolMap: new Map([[WEATHER_TOOL, {
+          name: WEATHER_TOOL,
+          description: 'The weather in a city',
+          inputSchema: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] },
+          hasSideEffects: false,
+          execute,
+        }]]),
+        toolContext: {},
+        maxRounds: 4,
+        dangerouslySkipPermissions: true,
+        askPermission: async () => true,
+      } as any,
+    };
+  }
+
+  it.each(cases)('%s runs the tool and answers from its result, at %s', async (model, expectedPath) => {
+    pointVariablesAtFake();
+    const { execute, opts } = weatherTurn(model);
+    const usage: any[] = [];
+
+    const text = await runToolCallingTurn({ ...opts, onUsage: (u: unknown) => usage.push(u) });
+
+    expect(text).toBe(WEATHER_TEXT);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(execute.mock.calls[0][0]).toEqual({ city: 'Oslo' });
+    expect(posts('/openai/').map((r) => r.url)).toEqual([expectedPath, expectedPath]);
+    expect(usage.map((u) => [u.prompt_tokens, u.completion_tokens])).toEqual([[10, 5], [10, 5]]);
+    expect(escaped).toEqual([]);
+  });
+
+  it.each(cases)('%s does the same when the turn streams, at %s', async (model, expectedPath) => {
+    pointVariablesAtFake();
+    const { execute, opts } = weatherTurn(model);
+
+    const turn = streamToolCallingTurn(opts);
+    let streamed = '';
+    let next = await turn.next();
+    while (!next.done) {
+      streamed += next.value;
+      next = await turn.next();
+    }
+
+    expect(streamed).toBe(WEATHER_TEXT);
+    expect(next.value).toBe(WEATHER_TEXT);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(posts('/openai/').map((r) => r.url)).toEqual([expectedPath, expectedPath]);
     expect(escaped).toEqual([]);
   });
 });

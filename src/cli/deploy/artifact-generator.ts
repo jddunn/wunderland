@@ -218,7 +218,7 @@ export function generateEnvTemplate(opts: {
 
   const lines: string[] = ['# Copy to .env and fill in real values'];
   lines.push(`PORT=${opts.port}`);
-  lines.push(`OPENAI_MODEL=${opts.llmModel ?? 'gpt-4o'}`);
+  lines.push(`OPENAI_MODEL=${opts.llmModel ?? 'gpt-6-luna'}`);
   lines.push('');
   lines.push(
     '# Required: the container listens on every interface, and wunderland start refuses',

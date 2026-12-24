@@ -120,7 +120,7 @@ describe('createResearchClassifierLlmCall', () => {
   it('chooses the expected lightweight model per provider', () => {
     expect(resolveResearchClassifierModel('ollama')).toBe('qwen2.5:3b');
     expect(resolveResearchClassifierModel('gemini')).toBe('gemini-3.5-flash-lite');
-    expect(resolveResearchClassifierModel('openai')).toBe('gpt-4o-mini');
+    expect(resolveResearchClassifierModel('openai')).toBe('gpt-6-luna');
   });
 
   it('posts to the shared chat-completions endpoint and returns model output', async () => {

@@ -20,7 +20,7 @@ export interface LLMSentimentConfig {
   /**
    * LLM invoker function — takes a prompt string, returns the model's
    * response text. The caller is responsible for wiring this to the
-   * appropriate provider (e.g. OpenAI gpt-4o-mini, Ollama, etc.).
+   * appropriate provider (e.g. OpenAI gpt-6-luna, Ollama, etc.).
    */
   invoker: (prompt: string) => Promise<string>;
 
@@ -215,7 +215,7 @@ New content:
  * const analyzer = new LLMSentimentAnalyzer({
  *   invoker: async (prompt) => {
  *     const res = await openai.chat.completions.create({
- *       model: 'gpt-4o-mini',
+ *       model: 'gpt-6-luna',
  *       messages: [{ role: 'user', content: prompt }],
  *     });
  *     return res.choices[0].message.content ?? '';

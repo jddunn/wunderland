@@ -49,6 +49,12 @@ import { resolveApiKeyInput } from '../identity/api-key-resolver.js';
 import { operationIdHeaders } from '../../platform/config/operation-id.js';
 import { anthropicApiUrl, baseUrlFor } from '../../platform/config/provider-base-urls.js';
 import {
+  chatAnswerOf,
+  chatSettings,
+  needsResponsesApi,
+  responsesBody,
+} from '../../platform/config/openai-request.js';
+import {
   buildToolDefsFromMapping,
   buildToolFunctionNameMapping,
   formatToolNameRewriteSummary,
@@ -785,12 +791,15 @@ export function shouldFallback(error: unknown): boolean {
 
 /**
  * One OpenAI-compatible chat completions request to `provider.baseUrl`
- * (OPENAI_BASE_URL, else OpenAI's own root, when unset).
+ * (OPENAI_BASE_URL, else OpenAI's own root, when unset). A call OpenAI serves
+ * only on `/v1/responses` ({@link needsResponsesApi}) goes there and comes back
+ * in the same shape.
  *
  * @param operationHeaders - The call's operation id header
  *   ({@link operationIdHeaders}). A caller that sends several attempts of one
  *   call (a primary and its fallback) makes it once and passes it to each;
  *   when omitted, the request is its own call and gets a new id.
+ * @param signal - Optional external abort signal for cancellation.
  */
 export async function chatCompletionsRequest(
   provider: LLMProviderConfig,
@@ -799,7 +808,8 @@ export async function chatCompletionsRequest(
   temperature: number,
   maxTokens: number,
   operationHeaders: Record<string, string> = operationIdHeaders(),
-): Promise<{ message: ToolCallMessage; model: string; usage: unknown; provider: string }> {
+  signal?: AbortSignal,
+): Promise<{ message: ToolCallMessage; model: string; usage: unknown; provider: string; finishReason?: string }> {
   const baseUrl = provider.baseUrl || baseUrlFor('openai')!;
   const providerName = baseUrl.includes('openrouter') ? 'OpenRouter'
     : baseUrl.includes('generativelanguage.googleapis.com') ? 'Gemini'
@@ -812,14 +822,18 @@ export async function chatCompletionsRequest(
 
   // Gemini uses query-param auth (?key=), not Bearer header
   const isGemini = baseUrl.includes('generativelanguage.googleapis.com');
+  const onResponsesApi = needsResponsesApi(provider.model, baseUrl, tools.length);
   const fetchUrl = isGemini
     ? `${baseUrl}/chat/completions?key=${encodeURIComponent(apiKey)}`
-    : `${baseUrl}/chat/completions`;
+    : `${baseUrl}/${onResponsesApi ? 'responses' : 'chat/completions'}`;
   // Ollama inference with tools can take several minutes — use generous timeouts.
   // Node's undici has separate headersTimeout/bodyTimeout defaults (300s each) that
   // fire independently of AbortController.  Override via the dispatcher option.
   const controller = new AbortController();
   const fetchTimeout = setTimeout(() => controller.abort(), 10 * 60_000); // 10 minutes
+  const onExternalAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', onExternalAbort, { once: true });
   if (process.env.DEBUG === '1' || process.env.DEBUG === 'true' || process.env.WUNDERLAND_DEBUG === '1') {
     console.log(`[tool-calling] POST ${fetchUrl.replace(/key=[^&]+/, 'key=***')} (model=${provider.model}, tools=${tools.length})`);
   }
@@ -836,15 +850,12 @@ export async function chatCompletionsRequest(
       ...(provider.extraHeaders || {}),
       ...operationHeaders,
     },
-    body: JSON.stringify({
+    body: JSON.stringify(onResponsesApi ? responsesBody(provider.model, messages, tools, maxTokens) : {
       model: provider.model,
       messages,
       tools: tools.length > 0 ? tools : undefined,
       tool_choice: tools.length > 0 ? 'auto' : undefined,
-      ...(/^(?:anthropic\/)?claude-(?:haiku|sonnet|opus)-5[.-]5(?:$|:|\[)/.test(provider.model)
-        ? {}
-        : { temperature }),
-      max_tokens: maxTokens,
+      ...chatSettings(provider.model, baseUrl, { maxTokens, temperature }),
     }),
     signal: controller.signal,
   };
@@ -871,20 +882,34 @@ export async function chatCompletionsRequest(
     // Don't dump verbose error for common network failures — the caller handles display
     const errMsg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
     const isNetwork = /fetch failed|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i.test(errMsg);
-    if (!isNetwork) {
+    if (!isNetwork && !signal?.aborted) {
       console.error(`[tool-calling] Fetch error: ${errMsg}`);
     }
+    signal?.removeEventListener('abort', onExternalAbort);
     throw fetchErr;
   } finally {
     clearTimeout(fetchTimeout);
   }
 
-  const text = await res.text();
+  // The caller's signal also ends a body that is on its way.
+  const text = await res.text().finally(() => signal?.removeEventListener('abort', onExternalAbort));
   if (!res.ok) throw new ProviderHttpError(`${providerName} error (${res.status}): ${text.slice(0, 300)}`, res.status, text);
-  const data = JSON.parse(text);
-  const msg = data?.choices?.[0]?.message;
-  if (!msg) throw new Error(`${providerName} returned an empty response.`);
-  return { message: msg, model: data?.model || provider.model, usage: data?.usage, provider: providerName };
+  const answer = JSON.parse(text);
+  // The Responses API answers 200 to a call that failed while it ran.
+  if (onResponsesApi && answer?.status === 'failed') {
+    const status = answer.error?.code === 'rate_limit_exceeded' ? 429 : 500;
+    throw new ProviderHttpError(`${providerName} error (${status}): ${text.slice(0, 300)}`, status, text);
+  }
+  const data = onResponsesApi ? chatAnswerOf(answer) : answer;
+  const choice = data?.choices?.[0];
+  if (!choice?.message) throw new Error(`${providerName} returned an empty response.`);
+  return {
+    message: choice.message,
+    model: data?.model || provider.model,
+    usage: data?.usage,
+    provider: providerName,
+    finishReason: choice.finish_reason,
+  };
 }
 
 export async function openaiChatWithTools(opts: {
@@ -957,6 +982,11 @@ export async function openaiChatWithTools(opts: {
  * guaranteed by a `finally` block in the returned async generator,
  * regardless of whether iteration completes normally or is abandoned.
  *
+ * ## Models that answer whole
+ *
+ * A call OpenAI serves only on `/v1/responses` ({@link needsResponsesApi}) is
+ * not streamed: its answer is yielded as one chunk when it is complete.
+ *
  * @param provider  - LLM provider config (API key, model, base URL).
  * @param messages  - OpenAI-compatible message array.
  * @param tools     - OpenAI-compatible tool definitions (empty array disables tools).
@@ -981,6 +1011,20 @@ export async function streamingChatCompletionsRequest(
   operationHeaders: Record<string, string> = operationIdHeaders(),
 ): Promise<AsyncIterable<string>> {
   const baseUrl = provider.baseUrl || baseUrlFor('openai')!;
+  if (needsResponsesApi(provider.model, baseUrl, tools.length)) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const { message, finishReason } = await chatCompletionsRequest(
+      provider, messages, tools, temperature, maxTokens, operationHeaders, signal,
+    );
+    const toolCalls = message.tool_calls?.map((call, index) => ({ index, ...call }));
+    const chunk = {
+      choices: [{ delta: { content: message.content, tool_calls: toolCalls }, finish_reason: finishReason }],
+    };
+    return (async function* () {
+      yield `data: ${JSON.stringify(chunk)}`;
+      yield 'data: [DONE]';
+    })();
+  }
   const providerName = baseUrl.includes('openrouter') ? 'OpenRouter'
     : baseUrl.includes('generativelanguage.googleapis.com') ? 'Gemini'
     : baseUrl.includes('anthropic') ? 'Anthropic'
@@ -1031,10 +1075,7 @@ export async function streamingChatCompletionsRequest(
       stream: true,
       tools: tools.length > 0 ? tools : undefined,
       tool_choice: tools.length > 0 ? 'auto' : undefined,
-      ...(/^(?:anthropic\/)?claude-(?:haiku|sonnet|opus)-5[.-]5(?:$|:|\[)/.test(provider.model)
-        ? {}
-        : { temperature }),
-      max_tokens: maxTokens,
+      ...chatSettings(provider.model, baseUrl, { maxTokens, temperature }),
     }),
     signal: internalController.signal,
   };
@@ -1134,7 +1175,7 @@ export async function streamingChatCompletionsRequest(
  * @param opts - Provider credentials, model, messages, tools, and optional
  *   AbortSignal for cancellation.
  * @param opts.apiKey - API key for the primary provider.
- * @param opts.model - Model identifier (e.g. `'gpt-4o-mini'`).
+ * @param opts.model - Model identifier (e.g. `'gpt-6-luna'`).
  * @param opts.messages - OpenAI-compatible conversation history.
  * @param opts.tools - OpenAI-compatible tool definitions.
  * @param opts.temperature - Sampling temperature.

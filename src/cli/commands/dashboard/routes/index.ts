@@ -14,6 +14,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { chatSettings } from '../../../../platform/config/openai-request.js';
 import { anthropicApiUrl, baseUrlFor } from '../../../../platform/config/provider-base-urls.js';
 import { operationIdHeaders } from '../../../../platform/config/operation-id.js';
 import { existsSync } from 'node:fs';
@@ -419,7 +420,7 @@ async function handleSpawn(
     }
     const baseUrl = baseUrlFor(orKey ? 'openrouter' : 'openai');
     const apiKey = orKey || openaiKey;
-    const llmModel = orKey ? 'openai/gpt-4o' : 'gpt-4o';
+    const llmModel = orKey ? 'openai/gpt-6-luna' : 'gpt-6-luna';
 
     const invoker = async (prompt: string): Promise<string> => {
       if (anthropicKey && !apiKey) {
@@ -437,7 +438,7 @@ async function handleSpawn(
       const r = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...operationIdHeaders() },
-        body: JSON.stringify({ model: llmModel, temperature: 0.1, max_tokens: 2048, messages: [{ role: 'user', content: prompt }] }),
+        body: JSON.stringify({ model: llmModel, ...chatSettings(llmModel, baseUrl, { maxTokens: 2048, temperature: 0.1 }), messages: [{ role: 'user', content: prompt }] }),
       });
       const text = await r.text();
       if (!r.ok) throw new Error(`LLM error (${r.status}): ${text.slice(0, 300)}`);

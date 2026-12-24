@@ -715,7 +715,7 @@ export function printHelpTopic(topicRaw: string): void {
     printTitle('LLM Providers');
     console.log(`  ${bright('9 providers supported. Set the API key to auto-detect:')}`);
     console.log();
-    console.log(`     ${accent('OPENAI_API_KEY')}          ${dim('OpenAI (GPT-4o, gpt-6.2-sol)')}`);
+    console.log(`     ${accent('OPENAI_API_KEY')}          ${dim('OpenAI (gpt-6-luna, gpt-6.2-sol)')}`);
     console.log(`     ${accent('ANTHROPIC_API_KEY')}       ${dim('Anthropic (Claude Opus, Sonnet, Haiku)')}`);
     console.log(`     ${accent('GEMINI_API_KEY')}          ${dim('Google Gemini (2.5 Flash, Pro)')}`);
     console.log(`     ${accent('GROQ_API_KEY')}            ${dim('Groq (Llama 3.3, Mixtral)')}`);
@@ -1017,8 +1017,8 @@ export function printHelpTopic(topicRaw: string): void {
     console.log(`     ${accent('sandboxTimeoutMs')}    ${dim('Sandbox time limit (default: 5000 ms)')}`);
     console.log(`     ${accent('capabilities')}        ${dim('Ceiling for forged code: fetch hosts, fs.read roots, crypto (absent: unscoped)')}`);
     console.log(`     ${accent('audit')}               ${dim("Effect records under a ceiling: store 'storage' | 'none', content, retainDays")}`);
-    console.log(`     ${accent('judgeModel')}          ${dim('LLM model for forge-time evaluation (default: gpt-4o-mini)')}`);
-    console.log(`     ${accent('promotionJudgeModel')} ${dim('LLM model for promotion reviews (default: gpt-4o)')}`);
+    console.log(`     ${accent('judgeModel')}          ${dim('LLM model for forge-time evaluation (default: gpt-6-luna)')}`);
+    console.log(`     ${accent('promotionJudgeModel')} ${dim('LLM model for promotion reviews (default: gpt-6.2-sol)')}`);
     console.log();
     return;
   }
