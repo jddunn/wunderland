@@ -80,6 +80,7 @@ describe('the settings of a chat completions request', () => {
     ['openai/gpt-6.2-sol', OPENROUTER, plain],
     ['anthropic/claude-sonnet-5.5', OPENROUTER, { max_tokens: 1400 }],
     ['openai/gpt-6-luna', OPENROUTER, { ...plain, reasoning: { effort: 'none' } }],
+    ['openai/gpt-6-luna', 'https://gateway.example.com/v1', { ...plain, reasoning: { effort: 'none' } }],
   ])('%s at %s', async (model, baseUrl, expected) => {
     await send(model, { baseUrl });
 
@@ -172,5 +173,34 @@ describe('gpt-6.2-sol with a tool', () => {
     answer = { status: 'failed', error: { code, message: 'It failed.' }, output: [] };
 
     await expect(send('gpt-6.2-sol', { tools: [TOOL] })).rejects.toMatchObject({ name: 'ProviderHttpError', status });
+  });
+
+  const sol = { apiKey: 'test-key', model: 'gpt-6.2-sol', baseUrl: OPENAI };
+
+  it('a streamed answer that the output cap cut says so', async () => {
+    answer = {
+      status: 'incomplete',
+      output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'It is sn' }] }],
+    };
+    const lines: string[] = [];
+    for await (const line of await streamingChatCompletionsRequest(sol, QUESTION, [TOOL], 0.2, 1400)) lines.push(line);
+
+    expect(JSON.parse(lines[0]!.slice('data: '.length)).choices).toEqual([
+      { delta: { content: 'It is sn' }, finish_reason: 'length' },
+    ]);
+    expect(lines[1]).toBe('data: [DONE]');
+  });
+
+  it('a cancelled turn stops while the answer is on its way', async () => {
+    const caller = new AbortController();
+    vi.stubGlobal('fetch', async (_url: string, init: { signal: AbortSignal }) => new Response(new ReadableStream({
+      start(body) {
+        init.signal.addEventListener('abort', () => body.error(init.signal.reason));
+        setTimeout(() => caller.abort(), 10);
+      },
+    })));
+
+    await expect(streamingChatCompletionsRequest(sol, QUESTION, [TOOL], 0.2, 1400, caller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
   });
 });

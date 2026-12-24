@@ -52,7 +52,8 @@ const REASONING_ROOM = 4096;
  *
  * On OpenRouter the settings are the same for every model but one:
  * `openai/gpt-6-luna`, the default there, reasons first and spent 1,011 of a
- * 1,400 token cap on it, so its reasoning is turned off.
+ * 1,400 token cap on it, so its reasoning is turned off. That id is OpenRouter's
+ * own, so it is enough when OPENROUTER_BASE_URL names a gateway.
  *
  * @param model - The model id in the request.
  * @param baseUrl - The base URL the request goes to.
@@ -67,13 +68,15 @@ export function chatSettings(
 ): Record<string, unknown> {
   const temperature = opts.temperature === undefined ? {} : { temperature: opts.temperature };
 
-  if (baseUrl.includes('openrouter')) {
-    if (/^(?:openai\/)?gpt-6-luna$/.test(model)) {
-      return { ...temperature, max_tokens: opts.maxTokens, reasoning: { effort: 'none' } };
-    }
-  } else if (REASONING_CAN_BE_OFF.test(model)) {
+  const onOpenRouter = baseUrl.includes('openrouter');
+
+  if (model === 'openai/gpt-6-luna' || (onOpenRouter && model === 'gpt-6-luna')) {
+    return { ...temperature, max_tokens: opts.maxTokens, reasoning: { effort: 'none' } };
+  }
+  if (!onOpenRouter && REASONING_CAN_BE_OFF.test(model)) {
     return { ...temperature, max_completion_tokens: opts.maxTokens, reasoning_effort: 'none' };
-  } else if (REASONING.test(model)) {
+  }
+  if (!onOpenRouter && REASONING.test(model)) {
     return { max_completion_tokens: opts.maxTokens + REASONING_ROOM, reasoning_effort: 'low' };
   }
 

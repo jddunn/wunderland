@@ -809,7 +809,7 @@ export async function chatCompletionsRequest(
   maxTokens: number,
   operationHeaders: Record<string, string> = operationIdHeaders(),
   signal?: AbortSignal,
-): Promise<{ message: ToolCallMessage; model: string; usage: unknown; provider: string }> {
+): Promise<{ message: ToolCallMessage; model: string; usage: unknown; provider: string; finishReason?: string }> {
   const baseUrl = provider.baseUrl || baseUrlFor('openai')!;
   const providerName = baseUrl.includes('openrouter') ? 'OpenRouter'
     : baseUrl.includes('generativelanguage.googleapis.com') ? 'Gemini'
@@ -885,13 +885,14 @@ export async function chatCompletionsRequest(
     if (!isNetwork && !signal?.aborted) {
       console.error(`[tool-calling] Fetch error: ${errMsg}`);
     }
+    signal?.removeEventListener('abort', onExternalAbort);
     throw fetchErr;
   } finally {
     clearTimeout(fetchTimeout);
-    signal?.removeEventListener('abort', onExternalAbort);
   }
 
-  const text = await res.text();
+  // The caller's signal also ends a body that is on its way.
+  const text = await res.text().finally(() => signal?.removeEventListener('abort', onExternalAbort));
   if (!res.ok) throw new ProviderHttpError(`${providerName} error (${res.status}): ${text.slice(0, 300)}`, res.status, text);
   const answer = JSON.parse(text);
   // The Responses API answers 200 to a call that failed while it ran.
@@ -900,9 +901,15 @@ export async function chatCompletionsRequest(
     throw new ProviderHttpError(`${providerName} error (${status}): ${text.slice(0, 300)}`, status, text);
   }
   const data = onResponsesApi ? chatAnswerOf(answer) : answer;
-  const msg = data?.choices?.[0]?.message;
-  if (!msg) throw new Error(`${providerName} returned an empty response.`);
-  return { message: msg, model: data?.model || provider.model, usage: data?.usage, provider: providerName };
+  const choice = data?.choices?.[0];
+  if (!choice?.message) throw new Error(`${providerName} returned an empty response.`);
+  return {
+    message: choice.message,
+    model: data?.model || provider.model,
+    usage: data?.usage,
+    provider: providerName,
+    finishReason: choice.finish_reason,
+  };
 }
 
 export async function openaiChatWithTools(opts: {
@@ -1006,15 +1013,12 @@ export async function streamingChatCompletionsRequest(
   const baseUrl = provider.baseUrl || baseUrlFor('openai')!;
   if (needsResponsesApi(provider.model, baseUrl, tools.length)) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const { message } = await chatCompletionsRequest(
+    const { message, finishReason } = await chatCompletionsRequest(
       provider, messages, tools, temperature, maxTokens, operationHeaders, signal,
     );
     const toolCalls = message.tool_calls?.map((call, index) => ({ index, ...call }));
     const chunk = {
-      choices: [{
-        delta: { content: message.content, tool_calls: toolCalls },
-        finish_reason: toolCalls ? 'tool_calls' : 'stop',
-      }],
+      choices: [{ delta: { content: message.content, tool_calls: toolCalls }, finish_reason: finishReason }],
     };
     return (async function* () {
       yield `data: ${JSON.stringify(chunk)}`;
