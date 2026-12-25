@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed: setup saves an OpenAI voice that outlives 6 January 2027, and an agent set up with an ending speech model keeps speaking
+
+OpenAI removes `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on 6 January 2027, and `whisper-1` with the `gpt-4o-transcribe` family on 26 February 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)). The replacement it names for speech, `gpt-realtime-2.1-mini`, runs on the Realtime API only. `wunderland setup` wrote `tts-1` and `whisper-1` into a new agent's settings.
+
+- Setup saves `voiceProvider: "openai-realtime"`, `voiceModel: "gpt-realtime-2.1-mini"` and one of the ten Realtime voices for an OpenAI voice, and `sttModel: "gpt-transcribe"` for OpenAI speech-to-text. No prompt, help text or doc offers a model that ends.
+- The saved OpenAI settings reach the speech runtime. `voiceProvider`, `voiceModel`, `voiceVoice`, `sttProvider` and `sttModel` were written by setup and read only by the status view. `wunderland voice test`, and the options `wunderland chat` and `wunderland start` give the `speech-runtime` extension, take them now: an environment variable first, then the saved setting. `providerDefaults` keeps its place before the saved provider.
+- Settings that name an ending model are used as saved until its day, with one warning line per process that names the day. From 6 January 2027 a `voiceProvider` of `openai` or `openai-tts` with an ending model resolves to `openai-realtime` with `gpt-realtime-2.1-mini`, and the voices `nova`, `onyx` and `fable`, which the Realtime API lacks, read as `marin`, `cedar` and `ballad`. From 26 February 2027 an ending speech-to-text model resolves to `gpt-transcribe`. `OPENAI_TTS_DEFAULT_MODEL` and `WHISPER_MODEL_DEFAULT` are settled by the same rule.
+- With an OpenAI key and no speech model named, `wunderland voice test` speaks through `openai-realtime`. Its model comes from `OPENAI_REALTIME_TTS_MODEL` and its voice from `OPENAI_TTS_DEFAULT_VOICE`.
+
+Migration: nothing has to change before either day. Re-run `wunderland setup`, or `wunderland config set voiceProvider openai-realtime`, to save the new settings and stop the warning. A voice of `nova`, `onyx` or `fable` changes on 6 January 2027; pick a Realtime voice before then to choose which one speaks. The `openai-realtime` speech provider needs an `@framers/agentos` that registers it; with one that does not, `wunderland voice test` says so and exits 1. OpenAI notes that speech from the Realtime API may not match the text word for word.
+
 ### Fixed: agents answer on OpenAI's GPT-5 and GPT-6 models, and no default names a model that ends on 14 January 2027
 
 The runtime sent every OpenAI model `max_tokens`, `temperature` and `tools` on `/v1/chat/completions`. GPT-5 and GPT-6 models answer 400 to that, so every turn on one failed. The request is now shaped per model:

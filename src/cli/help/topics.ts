@@ -9,6 +9,16 @@ import { URLS } from '../constants.js';
 import { accent, bright, dim, info as iColor, muted, success as sColor, warn as wColor } from '../ui/theme.js';
 import { glyphs } from '../ui/glyphs.js';
 import { getUiRuntime } from '../ui/runtime.js';
+import {
+  OPENAI_ENDING_SPEECH_MODELS,
+  OPENAI_REALTIME_PROVIDER,
+  OPENAI_REALTIME_SPEECH_MODEL,
+  OPENAI_REALTIME_VOICES,
+  OPENAI_SPEECH_ENDPOINT_END,
+  OPENAI_TRANSCRIPTION_MODEL,
+  OPENAI_TRANSCRIPTION_PROVIDER,
+  formatOpenAIModelEnd,
+} from '../../platform/config/openai-speech-models.js';
 
 export type HelpTopicId =
   | 'getting-started'
@@ -502,15 +512,24 @@ export function printHelpTopic(topicRaw: string): void {
     console.log(`  ${bright('Wunderland supports TTS (text-to-speech) and STT (speech-to-text) out of the box.')}`);
     console.log(`  ${dim('Voice is configured during')} ${accent('wunderland setup')} ${dim('(both QuickStart and Advanced modes).')}`);
     console.log();
+    // The models of /v1/audio/speech by name, without their dated snapshots.
+    const endingSpeechModels = Object.keys(OPENAI_ENDING_SPEECH_MODELS).filter((id) => !/\d{4}-\d{2}-\d{2}$/.test(id));
+    const speechEnd = formatOpenAIModelEnd(OPENAI_SPEECH_ENDPOINT_END);
     console.log(`  ${bright('Supported TTS Providers:')}`);
-    console.log(`     ${accent('OpenAI TTS')}      ${dim('tts-1 / tts-1-hd / gpt-4o-mini-tts — 6 voices (nova, alloy, echo, onyx, fable, shimmer)')}`);
+    console.log(`     ${accent('OpenAI Realtime')} ${dim(`${OPENAI_REALTIME_SPEECH_MODEL} on the Realtime API — ${OPENAI_REALTIME_VOICES.length} voices`)}`);
+    console.log(`                     ${dim(`(${OPENAI_REALTIME_VOICES.join(', ')})`)}`);
     console.log(`     ${accent('ElevenLabs')}      ${dim('turbo v2.5 / multilingual v2 — voice cloning, 29 languages')}`);
     console.log(`     ${accent('Piper')}           ${dim('free, offline, ONNX models — no API key required')}`);
     console.log();
     console.log(`  ${bright('Supported STT Providers:')}`);
-    console.log(`     ${accent('OpenAI Whisper')}   ${dim('whisper-1 — batch transcription, word timestamps')}`);
+    console.log(`     ${accent('OpenAI')}           ${dim(`${OPENAI_TRANSCRIPTION_MODEL} — transcription of recorded audio`)}`);
     console.log(`     ${accent('Deepgram')}         ${dim('nova-2 — real-time streaming, punctuation')}`);
     console.log(`     ${accent('Whisper.cpp')}      ${dim('free, offline — base/small/medium/large-v3 models')}`);
+    console.log();
+    console.log(`  ${bright(`OpenAI removes ${endingSpeechModels.join(', ')} on ${speechEnd}.`)}`);
+    console.log(`     ${dim('Saved settings that name one are used as saved until that day, with one line at start that names it.')}`);
+    console.log(`     ${dim(`From that day they resolve to ${OPENAI_REALTIME_PROVIDER} with ${OPENAI_REALTIME_SPEECH_MODEL}, and the voices nova, onyx`)}`);
+    console.log(`     ${dim('and fable read as marin, cedar and ballad. Re-run')} ${accent('wunderland setup')} ${dim('to save the new settings.')}`);
     console.log();
     console.log(`  ${hr()}`);
     console.log(`  ${bright('Quick Setup:')}`);
@@ -529,15 +548,18 @@ export function printHelpTopic(topicRaw: string): void {
     console.log();
     console.log(`  ${hr()}`);
     console.log(`  ${bright('Environment Variables:')}`);
-    console.log(`     ${accent('OPENAI_API_KEY')}           ${dim('OpenAI TTS + Whisper STT')}`);
-    console.log(`     ${accent('ELEVENLABS_API_KEY')}       ${dim('ElevenLabs TTS')}`);
-    console.log(`     ${accent('DEEPGRAM_API_KEY')}         ${dim('Deepgram STT')}`);
-    console.log(`     ${accent('OPENAI_TTS_DEFAULT_MODEL')} ${dim('override TTS model (tts-1, tts-1-hd, gpt-4o-mini-tts)')}`);
-    console.log(`     ${accent('WHISPER_MODEL_DEFAULT')}    ${dim('override Whisper model size (base, small, medium, large-v3)')}`);
+    console.log(`     ${accent('OPENAI_API_KEY')}            ${dim('OpenAI Realtime TTS + STT')}`);
+    console.log(`     ${accent('ELEVENLABS_API_KEY')}        ${dim('ElevenLabs TTS')}`);
+    console.log(`     ${accent('DEEPGRAM_API_KEY')}          ${dim('Deepgram STT')}`);
+    console.log(`     ${accent('OPENAI_REALTIME_TTS_MODEL')} ${dim(`override the Realtime TTS model (default ${OPENAI_REALTIME_SPEECH_MODEL})`)}`);
+    console.log(`     ${accent('OPENAI_TTS_DEFAULT_VOICE')}  ${dim(`override the OpenAI voice (${OPENAI_REALTIME_VOICES.slice(0, 3).join(', ')}, ...)`)}`);
+    console.log(`     ${accent('OPENAI_TTS_DEFAULT_MODEL')}  ${dim(`names a model of /v1/audio/speech; OpenAI's work only until ${speechEnd}`)}`);
+    console.log(`     ${accent('WHISPER_MODEL_DEFAULT')}     ${dim(`override the OpenAI STT model (setup saves ${OPENAI_TRANSCRIPTION_MODEL})`)}`);
+    console.log(`     ${dim('A variable wins over the saved setting of the same kind.')}`);
     console.log();
     console.log(`  ${hr()}`);
     console.log(`  ${dim('Config file:')} ${accent('~/.wunderland/config.json')} ${dim('→ voiceProvider, voiceModel, voiceVoice, sttProvider, sttModel')}`);
-    console.log(`  ${dim('Reconfigure:')} ${accent('wunderland setup')} ${dim('or edit config directly with')} ${accent('wunderland config set voiceProvider openai')}`);
+    console.log(`  ${dim('Reconfigure:')} ${accent('wunderland setup')} ${dim('or edit config directly with')} ${accent(`wunderland config set voiceProvider ${OPENAI_REALTIME_PROVIDER}`)}`);
     console.log();
     return;
   }
@@ -1225,7 +1247,7 @@ export function printHelpTopic(topicRaw: string): void {
     console.log();
 
     console.log(`  ${bright('Q: Do I need separate API keys for voice/TTS?')}`);
-    console.log(`  ${dim('A: If you use OpenAI as your LLM, the same OPENAI_API_KEY covers TTS and Whisper STT — no extra key needed.')}`);
+    console.log(`  ${dim('A: If you use OpenAI as your LLM, the same OPENAI_API_KEY covers Realtime TTS and STT — no extra key needed.')}`);
     console.log(`     ${dim('ElevenLabs and Deepgram require their own keys. Piper and Whisper.cpp are free and local.')}`);
     console.log();
 
@@ -1235,9 +1257,10 @@ export function printHelpTopic(topicRaw: string): void {
 
     console.log(`  ${bright('Q: How do I add voice to an existing agent?')}`);
     console.log(`  ${dim('A: Re-run')} ${accent('wunderland setup')} ${dim('and configure voice, or set config directly:')}`);
-    console.log(`     ${muted('$')} ${accent('wunderland config set voiceProvider openai')}`);
-    console.log(`     ${muted('$')} ${accent('wunderland config set voiceModel tts-1')}`);
-    console.log(`     ${muted('$')} ${accent('wunderland config set sttProvider openai-whisper')}`);
+    console.log(`     ${muted('$')} ${accent(`wunderland config set voiceProvider ${OPENAI_REALTIME_PROVIDER}`)}`);
+    console.log(`     ${muted('$')} ${accent(`wunderland config set voiceModel ${OPENAI_REALTIME_SPEECH_MODEL}`)}`);
+    console.log(`     ${muted('$')} ${accent(`wunderland config set sttProvider ${OPENAI_TRANSCRIPTION_PROVIDER}`)}`);
+    console.log(`     ${muted('$')} ${accent(`wunderland config set sttModel ${OPENAI_TRANSCRIPTION_MODEL}`)}`);
     console.log();
 
     console.log(`  ${bright('Q: What\'s the difference between QuickStart and Advanced setup?')}`);
