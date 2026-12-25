@@ -8,13 +8,44 @@ import * as p from '@clack/prompts';
 import type { WizardState } from '../types.js';
 import * as fmt from '../ui/format.js';
 import { getSpeechProviderEntry } from '../../channels/voice/speech-catalog.js';
+import {
+  OPENAI_REALTIME_PROVIDER,
+  OPENAI_REALTIME_SPEECH_MODEL,
+  OPENAI_REALTIME_VOICES,
+  OPENAI_TRANSCRIPTION_MODEL,
+  OPENAI_TRANSCRIPTION_PROVIDER,
+  isOpenAISpeechProvider,
+} from '../../platform/config/openai-speech-models.js';
 
-const OPENAI_TTS = getSpeechProviderEntry('openai-tts');
+// OpenAI speech runs on the Realtime API: OpenAI removes the models of
+// /v1/audio/speech on 6 January 2027 (platform/config/openai-speech-models.ts).
+const OPENAI_TTS = getSpeechProviderEntry(OPENAI_REALTIME_PROVIDER);
 const ELEVENLABS_TTS = getSpeechProviderEntry('elevenlabs');
 const PIPER_TTS = getSpeechProviderEntry('piper');
-const OPENAI_WHISPER = getSpeechProviderEntry('openai-whisper');
+const OPENAI_WHISPER = getSpeechProviderEntry(OPENAI_TRANSCRIPTION_PROVIDER);
 const DEEPGRAM_STT = getSpeechProviderEntry('deepgram');
 const WHISPER_LOCAL = getSpeechProviderEntry('whisper-local');
+
+/** The voices of the Realtime API, as the choices of a voice prompt. */
+export const OPENAI_REALTIME_VOICE_OPTIONS = OPENAI_REALTIME_VOICES.map((voice) => ({
+  value: voice,
+  label: voice.charAt(0).toUpperCase() + voice.slice(1),
+}));
+
+/** What setup saves for an OpenAI voice: the Realtime provider, its model and the chosen voice. */
+export function openAIVoiceSetting(apiKey: string | undefined, voice: string): NonNullable<WizardState['voice']> {
+  return {
+    provider: OPENAI_REALTIME_PROVIDER,
+    apiKey,
+    model: OPENAI_REALTIME_SPEECH_MODEL,
+    voice,
+  };
+}
+
+/** What setup saves for OpenAI speech-to-text. */
+export function openAITranscriptionSetting(): NonNullable<WizardState['stt']> {
+  return { provider: OPENAI_TRANSCRIPTION_PROVIDER, model: OPENAI_TRANSCRIPTION_MODEL };
+}
 
 // ── TTS Provider Setup ──
 
@@ -22,7 +53,11 @@ async function configureTtsProvider(state: WizardState): Promise<void> {
   const ttsChoice = await p.select({
     message: 'Select a TTS (Text-to-Speech) provider:',
     options: [
-      { value: 'openai', label: OPENAI_TTS.label, hint: 'tts-1, streaming, 6 voices' },
+      {
+        value: 'openai',
+        label: OPENAI_TTS.label,
+        hint: `${OPENAI_REALTIME_SPEECH_MODEL}, ${OPENAI_REALTIME_VOICES.length} voices`,
+      },
       { value: 'elevenlabs', label: ELEVENLABS_TTS.label, hint: 'turbo v2.5, voice cloning' },
       { value: 'piper', label: PIPER_TTS.label, hint: 'free, offline, ONNX models' },
       { value: 'skip', label: 'Skip TTS setup' },
@@ -51,35 +86,13 @@ async function configureTtsProvider(state: WizardState): Promise<void> {
       fmt.note('Get one at: https://platform.openai.com/api-keys');
     }
 
-    const model = await p.select({
-      message: 'TTS model:',
-      options: [
-        { value: 'tts-1', label: 'TTS-1', hint: 'fast, good quality' },
-        { value: 'tts-1-hd', label: 'TTS-1 HD', hint: 'higher quality, slower' },
-        { value: 'gpt-4o-mini-tts', label: 'GPT-4o Mini TTS', hint: 'newest, expressive' },
-      ],
-    });
-    if (p.isCancel(model)) return;
-
     const voice = await p.select({
       message: 'Default voice:',
-      options: [
-        { value: 'nova', label: 'Nova', hint: 'female, clear and friendly' },
-        { value: 'alloy', label: 'Alloy', hint: 'neutral, balanced' },
-        { value: 'echo', label: 'Echo', hint: 'male, warm' },
-        { value: 'onyx', label: 'Onyx', hint: 'male, deep and authoritative' },
-        { value: 'fable', label: 'Fable', hint: 'neutral, storytelling' },
-        { value: 'shimmer', label: 'Shimmer', hint: 'female, soft and gentle' },
-      ],
+      options: OPENAI_REALTIME_VOICE_OPTIONS,
     });
     if (p.isCancel(voice)) return;
 
-    state.voice = {
-      provider: 'openai',
-      apiKey,
-      model: model as string,
-      voice: voice as string,
-    };
+    state.voice = openAIVoiceSetting(apiKey, voice as string);
   }
 
   if (ttsChoice === 'elevenlabs') {
@@ -149,7 +162,7 @@ async function configureSttProvider(state: WizardState): Promise<void> {
   const sttChoice = await p.select({
     message: 'Select an STT (Speech-to-Text) provider:',
     options: [
-      { value: 'openai', label: OPENAI_WHISPER.label, hint: 'batch, word timestamps' },
+      { value: 'openai', label: OPENAI_WHISPER.label, hint: `${OPENAI_TRANSCRIPTION_MODEL}, recorded audio` },
       { value: 'deepgram', label: DEEPGRAM_STT.label, hint: 'real-time streaming, nova-2' },
       { value: 'whisper-local', label: WHISPER_LOCAL.label, hint: 'free, offline' },
       { value: 'skip', label: 'Skip STT setup' },
@@ -160,7 +173,7 @@ async function configureSttProvider(state: WizardState): Promise<void> {
 
   if (sttChoice === 'openai') {
     const existing = process.env['OPENAI_API_KEY'];
-    if (existing || state.voice?.provider === 'openai') {
+    if (existing || isOpenAISpeechProvider(state.voice?.provider)) {
       fmt.ok('OpenAI API Key: already configured');
     } else {
       const keyInput = await p.password({
@@ -173,7 +186,7 @@ async function configureSttProvider(state: WizardState): Promise<void> {
       if (p.isCancel(keyInput)) return;
     }
 
-    state.stt = { provider: 'openai-whisper', model: 'whisper-1' };
+    state.stt = openAITranscriptionSetting();
   }
 
   if (sttChoice === 'deepgram') {

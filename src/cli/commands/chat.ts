@@ -751,7 +751,7 @@ export default async function cmdChat(
             pixabayApiKey: process.env['PIXABAY_API_KEY'],
           },
         },
-        ...createSpeechExtensionEnvOverrides({ providerDefaults }),
+        ...createSpeechExtensionEnvOverrides({ providerDefaults, saved: globalConfig, warn: fmt.warning }),
         'news-search': { options: { newsApiKey: process.env['NEWSAPI_API_KEY'] } },
         // Telegram extensions: send-only mode in CLI context to avoid
         // 409 Conflict errors from competing getUpdates pollers.

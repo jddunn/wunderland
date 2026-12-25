@@ -52,4 +52,27 @@ describe('CLI help topic rendering', () => {
     expect(output).not.toContain('memory/time-bounded');
     expect(output).not.toContain('Sandbox isolation with memory/time limits');
   });
+
+  it('renders the voice topic with the Realtime provider, its variables and the day the speech endpoint models end', () => {
+    const output = captureLogs(() => printHelpTopic('voice'));
+    expect(output).toContain('gpt-realtime-2.1-mini on the Realtime API — 10 voices');
+    expect(output).toContain('(marin, cedar, alloy, ash, ballad, coral, echo, sage, shimmer, verse)');
+    expect(output).toContain('gpt-transcribe — transcription of recorded audio');
+    expect(output).toContain('OpenAI removes tts-1, tts-1-hd, gpt-4o-mini-tts on 6 January 2027.');
+    expect(output).toContain('OPENAI_REALTIME_TTS_MODEL');
+    expect(output).toContain('OPENAI_TTS_DEFAULT_VOICE');
+    expect(output).toMatch(/OPENAI_TTS_DEFAULT_MODEL\s+names a model of \/v1\/audio\/speech; OpenAI's work only until 6 January 2027/);
+    expect(output).toContain('wunderland config set voiceProvider openai-realtime');
+    // The one sentence that states the shutdown is the only place an ending model is named.
+    expect(output.match(/tts-1|whisper-1/g)).toEqual(['tts-1', 'tts-1']);
+  });
+
+  it('renders the FAQ with the settings setup saves for an OpenAI voice', () => {
+    const output = captureLogs(() => printHelpTopic('faq'));
+    expect(output).toContain('wunderland config set voiceProvider openai-realtime');
+    expect(output).toContain('wunderland config set voiceModel gpt-realtime-2.1-mini');
+    expect(output).toContain('wunderland config set sttProvider openai-whisper');
+    expect(output).toContain('wunderland config set sttModel gpt-transcribe');
+    expect(output).not.toMatch(/tts-1|whisper-1/);
+  });
 });

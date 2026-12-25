@@ -4,6 +4,12 @@
 
 This document describes the Text-to-Speech (TTS) performance optimizations implemented in the Voice Chat Assistant application to reduce latency and improve user experience.
 
+> **OpenAI removes `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on 6 January 2027** ([deprecations](https://developers.openai.com/api/docs/deprecations)). The settings in this guide (the format, the speed, the voices `nova`, `onyx` and `fable`) belong to `/v1/audio/speech`, the endpoint of those models. The replacement OpenAI names, `gpt-realtime-2.1-mini`, runs on the Realtime API.
+>
+> In wunderland that is the speech provider `openai-realtime`. `wunderland setup` saves it for an OpenAI voice. Its model comes from `OPENAI_REALTIME_TTS_MODEL` (default `gpt-realtime-2.1-mini`) and its voice from `OPENAI_TTS_DEFAULT_VOICE`: alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin or cedar. `OPENAI_TTS_DEFAULT_MODEL` names a model of `/v1/audio/speech` and works only until 6 January 2027.
+>
+> Settings saved by an earlier setup are used as saved until that day. From it they resolve to `openai-realtime`, and `nova`, `onyx` and `fable` read as `marin`, `cedar` and `ballad`.
+
 ## Problem Statement
 
 The original TTS implementation experienced significant latency (500-2000ms) due to:
@@ -188,8 +194,12 @@ npm install lru-cache
 2. **Update environment variables:**
 ```env
 # .env file
-OPENAI_TTS_DEFAULT_MODEL=tts-1
-OPENAI_TTS_DEFAULT_VOICE=nova
+# Speech on the Realtime API, with the model OpenAI names in place of its speech models:
+OPENAI_REALTIME_TTS_MODEL=gpt-realtime-2.1-mini
+OPENAI_TTS_DEFAULT_VOICE=marin
+# OPENAI_TTS_DEFAULT_MODEL names a model of /v1/audio/speech. OpenAI removes tts-1, tts-1-hd
+# and gpt-4o-mini-tts on 6 January 2027, so it works only until that day. The speed and the
+# format below belong to /v1/audio/speech too.
 OPENAI_TTS_DEFAULT_SPEED=1.15
 OPENAI_TTS_DEFAULT_FORMAT=opus
 TTS_CACHE_MAX_SIZE_MB=100
