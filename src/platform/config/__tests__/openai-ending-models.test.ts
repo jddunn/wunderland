@@ -29,12 +29,15 @@ const MAY_NAME_SPEECH_MODELS = new Set([
   'src/platform/config/openai-speech-models.ts',
 ]);
 
+/** `id` as a pattern that matches it letter for letter. */
+function literal(id: string): string {
+  return id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** A search for any of `ids`, alone or behind `openai/`: not a longer id that starts the same way. */
 function search(ids: Iterable<string>): RegExp {
   const longestFirst = [...ids].sort((a, b) => b.length - a.length);
-  return new RegExp(
-    `(?<![\\w.-])(?:${longestFirst.map((id) => id.replace(/\./g, '\\.')).join('|')})(?![\\w-]|\\.\\d)`,
-  );
+  return new RegExp(`(?<![\\w.-])(?:${longestFirst.map(literal).join('|')})(?![\\w-]|\\.\\d)`);
 }
 
 /** An ending chat model's id: not `gpt-4o-mini-tts` and not a dated id. */
