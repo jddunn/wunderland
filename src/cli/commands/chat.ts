@@ -73,6 +73,7 @@ import { buildAgenticSystemPrompt } from '../../runtime/execution/system-prompt-
 import { buildOllamaRuntimeOptions } from '../../runtime/tools/ollama-options.js';
 import { createRequestFolderAccessTool } from '../../runtime/tools/RequestFolderAccessTool.js';
 import {
+  defaultJudgeModel,
   resolveLlmProviderAndModel,
 } from '../../platform/config/provider-defaults.js';
 import {
@@ -92,9 +93,11 @@ import { injectMemoryContext } from '../../memory/index.js';
 import { ContextWindowManager, MarkdownWorkingMemory } from '@framers/agentos/memory';
 import type { InfiniteContextConfig } from '@framers/agentos/memory';
 import { agentosBaseUrlFor, baseUrlFor, primaryBaseUrlFor } from '../../platform/config/provider-base-urls.js';
+import { apiKeyForProvider } from '../../platform/config/provider-keys.js';
 import {
   createChatLlmCaller,
   initCliQueryRouter,
+  primaryRouterOptions,
   getCliQueryRouter,
   type CliQueryRouterOptions,
 } from '../../runtime/agentos-bridge/query-router-init.js';
@@ -1225,16 +1228,8 @@ export default async function cmdChat(
       seedId,
     );
 
-    // The router's Anthropic calls go through AgentOS's provider, which takes the
-    // host root; every other provider takes the API root.
-    const queryRouterBaseUrl = (providerId === 'anthropic' ? agentosBaseUrlFor('anthropic') : llmBaseUrl) || undefined;
     const qrOpts: CliQueryRouterOptions = {
-      apiKey: llmApiKey || undefined,
-      baseUrl: queryRouterBaseUrl,
-      embeddingApiKey: process.env['OPENAI_API_KEY'] || llmApiKey || undefined,
-      embeddingBaseUrl:
-        process.env['OPENAI_API_KEY'] ? undefined : queryRouterBaseUrl,
-      model: model || undefined,
+      ...primaryRouterOptions({ providerId, apiKey: llmApiKey, model, baseUrl: llmBaseUrl }),
       extraCorpusPaths: typeof cfg?.queryRouter?.corpusPaths === 'object' && Array.isArray(cfg.queryRouter.corpusPaths)
         ? (cfg.queryRouter.corpusPaths as string[])
         : undefined,
@@ -1420,17 +1415,22 @@ export default async function cmdChat(
           : undefined;
       const getSecretForJudge = createEnvSecretResolver({ configSecrets: cfgSecretsObj });
       const judgeProvider = (cfg?.hitl as any)?.judgeProvider || 'openai';
-      const judgeApiKey = judgeProvider === 'openrouter'
-        ? getSecretForJudge('openrouter.apiKey') || process.env['OPENROUTER_API_KEY'] || llmApiKey
-        : judgeProvider === 'anthropic'
-          ? getSecretForJudge('anthropic.apiKey') || process.env['ANTHROPIC_API_KEY'] || llmApiKey
-          : judgeProvider === 'gemini'
-            ? getSecretForJudge('gemini.apiKey') || process.env['GEMINI_API_KEY'] || llmApiKey
-            : judgeProvider === 'ollama'
-              ? undefined
-              : getSecretForJudge('openai.apiKey') || process.env['OPENAI_API_KEY'] || llmApiKey;
+      // The judge's own key: another vendor's would be refused, and every tool call with it.
+      const judgeApiKey =
+        judgeProvider === 'ollama'
+          ? undefined
+          : apiKeyForProvider(judgeProvider, {
+              getSecret: getSecretForJudge,
+              primary: { providerId, apiKey: llmApiKey },
+            });
+      if (judgeProvider !== 'ollama' && !judgeApiKey) {
+        throw new Error(`no API key for its provider "${judgeProvider}"`);
+      }
       const judgeHandler = hitl.llmJudge({
-        model: (cfg?.hitl as any)?.judgeModel || model || 'gpt-6-luna',
+        model:
+          (cfg?.hitl as any)?.judgeModel ||
+          (judgeProvider === providerId && model) ||
+          defaultJudgeModel(judgeProvider),
         provider: judgeProvider,
         criteria:
           (cfg?.hitl as any)?.judgeCriteria ||

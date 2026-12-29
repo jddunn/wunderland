@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed: each provider's key goes to that provider alone, and the query router runs on `@framers/agentos` 0.27
+
+`@framers/agentos` 0.26 refuses a key that comes without its provider, since it would go to whichever provider the environment names. wunderland now names the provider of every key it hands AgentOS, and stops handing the primary provider's key to another vendor.
+
+- `wunderland chat`'s query router calls the primary provider with the primary provider's key and base URL. Before, AgentOS took the provider from the environment, so an Anthropic or Gemini agent with `OPENAI_API_KEY` set had its classifier's calls sent to OpenAI on the wrong key and refused, and an OpenAI agent running on an `OPENROUTER_API_KEY` had them sent to OpenAI's address. The corpus embeddings use `OPENAI_API_KEY`, else `OPENROUTER_API_KEY`; with neither, the router retrieves by keyword.
+- The LLM judge (`hitl.mode: "llm-judge"`) runs on its own provider's key. Before, a judge whose provider had no key was sent the primary provider's: the call was refused and every tool call was rejected. Now no judge starts, one line says which key is missing, and tool calls take the approval they would have without a judge. A judge with no `judgeModel` runs on a small model of its own provider; before, an Anthropic or Gemini judge was sent an OpenAI model and could approve nothing.
+- `wunderland mission "<goal>"` with `--planner-model` or `--execution-model` naming another provider uses that provider's own key and base URL, and splits the flag on its first slash, so `openrouter/anthropic/claude-sonnet-5.5` keeps its model. An Anthropic runtime default reaches Anthropic's Messages API.
+- An OpenAI agent without an OpenAI key keeps its router at OpenRouter on `OPENROUTER_API_KEY`, and an agent on `claude-code-cli` or `gemini-cli`, which take no key, has its router at OpenAI when `OPENAI_API_KEY` is set.
+- `CliQueryRouterOptions` has `provider` and `embeddingProvider`. A key given without one is matched to the provider variable that holds it. A key no variable holds, and a base URL alone, start no router, and one line says what to set.
+
+Migration: an agent whose judge ran on another provider's key needs that provider's variable (`OPENAI_API_KEY` for the default judge) or `hitl.judgeProvider` set to a provider it has a key for.
+
 ### Fixed: setup saves an OpenAI voice that outlives 6 January 2027, and an agent set up with an ending speech model keeps speaking
 
 OpenAI removes `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on 6 January 2027, and `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and `gpt-4o-transcribe-diarize` on 26 February 2027; the snapshot `gpt-4o-mini-transcribe-2025-03-20` ends earlier, on 20 January 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)). The replacement it names for speech, `gpt-realtime-2.1-mini`, runs on the Realtime API only. `wunderland setup` wrote `tts-1` and `whisper-1` into a new agent's settings.

@@ -73,6 +73,24 @@ export function getWunderlandDefaultTextModel(providerId: WunderlandProviderId):
   return model;
 }
 
+/** The small model an LLM judge runs on when none is configured: it is called before every tool call. */
+const JUDGE_MODELS: Record<string, string> = {
+  openai: 'gpt-6-luna',
+  openrouter: 'openai/gpt-6-luna',
+  anthropic: 'claude-haiku-5-5',
+  gemini: 'gemini-3.5-flash-lite',
+};
+
+/**
+ * The model of an LLM judge whose config names none, on the judge's own
+ * provider: another vendor's model would be refused, and every tool call
+ * with it.
+ */
+export function defaultJudgeModel(providerId: string): string {
+  if (JUDGE_MODELS[providerId]) return JUDGE_MODELS[providerId];
+  return isWunderlandProviderId(providerId) ? getWunderlandDefaultTextModel(providerId) : JUDGE_MODELS.openai;
+}
+
 /**
  * Resolve the LLM provider + model from layered sources, in this precedence
  * order (highest first):

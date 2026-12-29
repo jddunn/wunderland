@@ -15,11 +15,13 @@ import {
   detectOllamaInstall,
 } from '../../ollama/ollama-manager.js';
 import {
+  defaultJudgeModel,
   resolveLlmProviderAndModel,
 } from '../../../platform/config/provider-defaults.js';
 import { resolveAgentWorkspaceBaseDir, sanitizeAgentWorkspaceId } from '../../../runtime/tools/workspace.js';
 import { createEnvSecretResolver } from '../../../security/env-secrets.js';
 import { agentosBaseUrlFor, baseUrlFor, GEMINI_OPENAI_COMPATIBLE_BASE_URL, primaryBaseUrlFor } from '../../../platform/config/provider-base-urls.js';
+import { apiKeyForProvider } from '../../../platform/config/provider-keys.js';
 import { OPERATION_ID_HEADER_ENV, resolveOperationIdHeader } from '../../../platform/config/operation-id.js';
 import { remoteApprovalHandlerForMode } from './remote-approvals.js';
 import { buildFallbackChain } from '@framers/agentos';
@@ -247,28 +249,23 @@ export async function setupLlmProvider(ctx: any): Promise<boolean> {
       cfg?.secrets && typeof cfg.secrets === 'object' && !Array.isArray(cfg.secrets)
         ? (cfg.secrets as Record<string, string>)
         : undefined;
-    const getSecret = createEnvSecretResolver({ configSecrets: cfgSecrets });
-    if (judgeProvider === 'openrouter') {
-      return getSecret('openrouter.apiKey') || process.env['OPENROUTER_API_KEY'] || llmApiKey;
-    }
-    if (judgeProvider === 'anthropic') {
-      return getSecret('anthropic.apiKey') || process.env['ANTHROPIC_API_KEY'] || llmApiKey;
-    }
-    if (judgeProvider === 'gemini') {
-      return getSecret('gemini.apiKey') || process.env['GEMINI_API_KEY'] || llmApiKey;
-    }
-    if (judgeProvider === 'ollama') {
-      return undefined;
-    }
-    return getSecret('openai.apiKey') || process.env['OPENAI_API_KEY'] || llmApiKey;
+    if (judgeProvider === 'ollama') return undefined;
+    // The judge's own key: another vendor's would be refused, and every tool call with it.
+    return apiKeyForProvider(judgeProvider, {
+      getSecret: createEnvSecretResolver({ configSecrets: cfgSecrets }),
+      primary: { providerId, apiKey: llmApiKey },
+    });
   })();
   const judgeCanUseLLM = judgeProvider === 'ollama' || !!judgeApiKey;
 
+  if (ctx.llmJudgeMode && !judgeCanUseLLM) {
+    fmt.warning(`LLM judge not started, using standard HITL: no API key for its provider "${judgeProvider}"`);
+  }
   if (ctx.llmJudgeMode && judgeCanUseLLM) {
     try {
       const { hitl } = await import('@framers/agentos');
       const judgeHandler = hitl.llmJudge({
-        model: (cfg?.hitl as any)?.judgeModel || 'gpt-6-luna',
+        model: (cfg?.hitl as any)?.judgeModel || defaultJudgeModel(judgeProvider),
         provider: judgeProvider,
         criteria:
           (cfg?.hitl as any)?.judgeCriteria ||
