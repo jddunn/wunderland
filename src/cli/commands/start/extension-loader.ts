@@ -311,7 +311,7 @@ export async function loadExtensions(ctx: any): Promise<void> {
             pixabayApiKey: process.env['PIXABAY_API_KEY'],
           },
         },
-        ...createSpeechExtensionEnvOverrides({ providerDefaults }),
+        ...createSpeechExtensionEnvOverrides({ providerDefaults, saved: globalConfig, warn: fmt.warning }),
         'news-search': { options: { newsApiKey: process.env['NEWSAPI_API_KEY'] } },
         'browser-automation': {
           options: {

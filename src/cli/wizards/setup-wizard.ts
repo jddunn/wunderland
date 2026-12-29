@@ -21,7 +21,13 @@ import { runApiKeysWizard } from './api-keys-wizard.js';
 
 import { runChannelsWizard } from './channels-wizard.js';
 import { runPersonalityWizard } from './personality-wizard.js';
-import { runVoiceWizard } from './voice-wizard.js';
+import {
+  OPENAI_REALTIME_VOICE_OPTIONS,
+  openAITranscriptionSetting,
+  openAIVoiceSetting,
+  runVoiceWizard,
+} from './voice-wizard.js';
+import { isOpenAISpeechProvider } from '../../platform/config/openai-speech-models.js';
 import { runExtensionsWizard } from './extensions-wizard.js';
 import {
   autoConfigureOllama,
@@ -287,7 +293,7 @@ export async function runSetupWizard(globals: GlobalFlags): Promise<void> {
       Object.assign(allEnvKeys, creds);
     }
     if (state.voice?.apiKey) {
-      if (state.voice.provider === 'openai' || state.voice.provider === 'openai-tts') {
+      if (isOpenAISpeechProvider(state.voice.provider)) {
         allEnvKeys['OPENAI_API_KEY'] = state.voice.apiKey;
       } else if (state.voice.provider === 'elevenlabs') {
         allEnvKeys['ELEVENLABS_API_KEY'] = state.voice.apiKey;
@@ -384,10 +390,10 @@ async function runQuickVoiceSetup(state: WizardState): Promise<void> {
     message: 'Enable voice capabilities (TTS / STT)?',
     options: [
       ...(hasOpenAiKey
-        ? [{ value: 'openai-auto' as const, label: 'Yes — use OpenAI', hint: 'TTS + Whisper STT (uses your existing key)' }]
+        ? [{ value: 'openai-auto' as const, label: 'Yes — use OpenAI', hint: 'Realtime TTS + STT (uses your existing key)' }]
         : []),
       { value: 'elevenlabs' as const, label: 'Yes — use ElevenLabs', hint: 'premium TTS + voice cloning' },
-      { value: 'openai-new' as const, label: 'Yes — use OpenAI', hint: hasOpenAiKey ? 'reconfigure key' : 'enter API key for TTS + Whisper STT' },
+      { value: 'openai-new' as const, label: 'Yes — use OpenAI', hint: hasOpenAiKey ? 'reconfigure key' : 'enter API key for Realtime TTS + STT' },
       { value: 'local' as const, label: 'Yes — local only (Piper + Whisper.cpp)', hint: 'free, offline, no API key' },
       { value: 'skip' as const, label: 'Skip for now', hint: 'configure later with: wunderland setup' },
     ],
@@ -399,23 +405,16 @@ async function runQuickVoiceSetup(state: WizardState): Promise<void> {
     // Use the existing OpenAI key — pick a voice quickly
     const voice = await p.select({
       message: 'Choose a default voice:',
-      options: [
-        { value: 'nova', label: 'Nova', hint: 'female, clear and friendly' },
-        { value: 'alloy', label: 'Alloy', hint: 'neutral, balanced' },
-        { value: 'echo', label: 'Echo', hint: 'male, warm' },
-        { value: 'shimmer', label: 'Shimmer', hint: 'female, soft and gentle' },
-      ],
+      options: OPENAI_REALTIME_VOICE_OPTIONS,
     });
     if (p.isCancel(voice)) return;
 
-    state.voice = {
-      provider: 'openai',
-      apiKey: state.apiKeys['OPENAI_API_KEY'] || process.env['OPENAI_API_KEY'],
-      model: 'tts-1',
-      voice: voice as string,
-    };
-    state.stt = { provider: 'openai-whisper', model: 'whisper-1' };
-    fmt.ok('Voice configured: OpenAI TTS + Whisper STT');
+    state.voice = openAIVoiceSetting(
+      state.apiKeys['OPENAI_API_KEY'] || process.env['OPENAI_API_KEY'],
+      voice as string,
+    );
+    state.stt = openAITranscriptionSetting();
+    fmt.ok('Voice configured: OpenAI Realtime TTS + OpenAI STT');
   }
 
   if (voiceChoice === 'openai-new') {
@@ -425,19 +424,14 @@ async function runQuickVoiceSetup(state: WizardState): Promise<void> {
 
     const voice = await p.select({
       message: 'Choose a default voice:',
-      options: [
-        { value: 'nova', label: 'Nova', hint: 'female, clear and friendly' },
-        { value: 'alloy', label: 'Alloy', hint: 'neutral, balanced' },
-        { value: 'echo', label: 'Echo', hint: 'male, warm' },
-        { value: 'shimmer', label: 'Shimmer', hint: 'female, soft and gentle' },
-      ],
+      options: OPENAI_REALTIME_VOICE_OPTIONS,
     });
     if (p.isCancel(voice)) return;
 
-    state.voice = { provider: 'openai', apiKey, model: 'tts-1', voice: voice as string };
-    state.stt = { provider: 'openai-whisper', model: 'whisper-1' };
+    state.voice = openAIVoiceSetting(apiKey, voice as string);
+    state.stt = openAITranscriptionSetting();
     state.apiKeys['OPENAI_API_KEY'] = apiKey;
-    fmt.ok('Voice configured: OpenAI TTS + Whisper STT');
+    fmt.ok('Voice configured: OpenAI Realtime TTS + OpenAI STT');
   }
 
   if (voiceChoice === 'elevenlabs') {
@@ -456,12 +450,12 @@ async function runQuickVoiceSetup(state: WizardState): Promise<void> {
 
     state.voice = { provider: 'elevenlabs', apiKey, model: 'eleven_turbo_v2_5' };
 
-    // Offer OpenAI Whisper for STT if they have a key, otherwise skip
+    // Use OpenAI for STT if they have a key, otherwise skip
     if (hasOpenAiKey) {
-      state.stt = { provider: 'openai-whisper', model: 'whisper-1' };
-      fmt.ok('Voice configured: ElevenLabs TTS + OpenAI Whisper STT');
+      state.stt = openAITranscriptionSetting();
+      fmt.ok('Voice configured: ElevenLabs TTS + OpenAI STT');
     } else {
-      fmt.ok('Voice configured: ElevenLabs TTS (add OPENAI_API_KEY later for Whisper STT)');
+      fmt.ok('Voice configured: ElevenLabs TTS (add OPENAI_API_KEY later for OpenAI STT)');
     }
   }
 

@@ -20,12 +20,14 @@ import { loadEnv } from '../config/env-manager.js';
 import { loadConfig } from '../config/config-manager.js';
 import { checkEnvSecrets } from '../config/secrets.js';
 import {
+  createSpeechRuntimeEnv,
   fileExtensionForSpeechMimeType,
-  getPreferredRuntimeTtsProviderId,
   getSpeechProviderEntry,
   getSpeechProviders,
   isSpeechProviderConfigured,
+  resolveSpeechSettings,
 } from '../../channels/voice/speech-catalog.js';
+import { OPENAI_REALTIME_PROVIDER } from '../../platform/config/openai-speech-models.js';
 
 // ── Subcommand: status (telephony) ──
 
@@ -129,11 +131,19 @@ async function voiceTest(args: string[], globals: GlobalFlags): Promise<void> {
 
   const env = await loadEnv(globals.config);
   const config = await loadConfig(globals.config);
-  const runtimeEnv: Record<string, string | undefined> = {
+  const baseEnv: Record<string, string | undefined> = {
     ...env,
     ...process.env,
   };
-  const providerId = getPreferredRuntimeTtsProviderId(runtimeEnv, config.providerDefaults?.tts);
+  // The environment and the saved voice settings, settled against the OpenAI
+  // speech models that end (platform/config/openai-speech-models.ts).
+  const speech = resolveSpeechSettings({
+    env: baseEnv,
+    providerDefaults: config.providerDefaults,
+    saved: config,
+    warn: fmt.warning,
+  });
+  const providerId = speech.runtimeTtsProviderId;
 
   if (!providerId) {
     fmt.note(
@@ -144,7 +154,20 @@ async function voiceTest(args: string[], globals: GlobalFlags): Promise<void> {
     return;
   }
 
-  const runtime = createSpeechRuntimeFromEnv(runtimeEnv);
+  const runtime = createSpeechRuntimeFromEnv(createSpeechRuntimeEnv(baseEnv, speech));
+  if (
+    providerId === OPENAI_REALTIME_PROVIDER &&
+    typeof runtime.getProvider === 'function' &&
+    !runtime.getProvider(providerId)
+  ) {
+    fmt.errorBlock(
+      'Speech provider missing',
+      `The installed @framers/agentos has no ${providerId} speech provider. Update @framers/agentos and retry.`,
+    );
+    process.exitCode = 1;
+    fmt.blank();
+    return;
+  }
   const session = runtime.createSession({ ttsProviderId: providerId });
   const providerLabel =
     getSpeechProviders('tts').find((provider) => provider.id === providerId)?.label ??
