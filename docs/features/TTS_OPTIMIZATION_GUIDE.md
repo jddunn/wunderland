@@ -8,6 +8,8 @@ This document describes the Text-to-Speech (TTS) performance optimizations imple
 >
 > In wunderland that is the speech provider `openai-realtime`. `wunderland setup` saves it for an OpenAI voice. Its model comes from `OPENAI_REALTIME_TTS_MODEL` (default `gpt-realtime-2.1-mini`) and its voice from `OPENAI_TTS_DEFAULT_VOICE`: alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin or cedar. `OPENAI_TTS_DEFAULT_MODEL` names a model of `/v1/audio/speech` and works only until 6 January 2027.
 >
+> A variable wins over a saved setting. While the model `OPENAI_TTS_DEFAULT_MODEL` names runs, `/v1/audio/speech` speaks, also for an agent whose saved `voiceProvider` is `openai-realtime`; from the model's day the saved setting speaks again. `providerDefaults.tts` names the provider and stands before the variable. `tts-1` and `tts-1-hd` take nine of the endpoint's thirteen voices ([text to speech](https://developers.openai.com/api/docs/guides/text-to-speech)): they lack `ballad`, `verse`, `marin` and `cedar`, so wunderland sends those two models no such voice and says so in one line.
+>
 > Settings saved by an earlier setup are used as saved until that day. From it they resolve to `openai-realtime`, and `nova`, `onyx` and `fable` read as `marin`, `cedar` and `ballad`.
 
 ## Problem Statement
