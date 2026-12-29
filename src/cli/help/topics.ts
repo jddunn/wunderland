@@ -556,6 +556,7 @@ export function printHelpTopic(topicRaw: string): void {
     console.log(`     ${accent('OPENAI_TTS_DEFAULT_MODEL')}  ${dim(`names a model of /v1/audio/speech; OpenAI's work only until ${speechEnd}`)}`);
     console.log(`     ${accent('WHISPER_MODEL_DEFAULT')}     ${dim(`override the OpenAI STT model (setup saves ${OPENAI_TRANSCRIPTION_MODEL})`)}`);
     console.log(`     ${dim('A variable wins over the saved setting of the same kind.')}`);
+    console.log(`     ${dim('OPENAI_TTS_DEFAULT_MODEL also wins over a saved Realtime voice: while its model runs, /v1/audio/speech speaks.')}`);
     console.log();
     console.log(`  ${hr()}`);
     console.log(`  ${dim('Config file:')} ${accent('~/.wunderland/config.json')} ${dim('→ voiceProvider, voiceModel, voiceVoice, sttProvider, sttModel')}`);

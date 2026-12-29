@@ -6,8 +6,10 @@
  * OpenAI removes the models of `/v1/audio/speech` on 6 January 2027. The
  * replacement it names, `gpt-realtime-2.1-mini`, runs on the Realtime API only,
  * so the provider changes with the model: `openai-tts` becomes
- * `openai-realtime`. OpenAI removes `whisper-1` and the `gpt-4o-transcribe`
- * family on 26 February 2027 and names `gpt-transcribe` in their place.
+ * `openai-realtime`. OpenAI removes `whisper-1`, `gpt-4o-transcribe`,
+ * `gpt-4o-mini-transcribe` and `gpt-4o-transcribe-diarize` on 26 February 2027
+ * and names `gpt-transcribe` in their place. One snapshot ends earlier:
+ * `gpt-4o-mini-transcribe-2025-03-20`, on 20 January 2027.
  * Source: https://developers.openai.com/api/docs/deprecations, read on
  * 25 December 2026.
  *
@@ -32,8 +34,16 @@ export const OPENAI_ENDING_SPEECH_MODELS: Readonly<Record<string, string>> = {
   'gpt-4o-mini-tts-2025-12-15': OPENAI_SPEECH_ENDPOINT_END,
 };
 
-/** The day OpenAI removes `whisper-1` and the `gpt-4o-transcribe` family. */
+/**
+ * The day OpenAI removes `whisper-1`, `gpt-4o-transcribe`,
+ * `gpt-4o-mini-transcribe` (with its snapshot of 15 December 2025) and
+ * `gpt-4o-transcribe-diarize`. It is the last day of the list below, not the
+ * day of every model on it.
+ */
 export const OPENAI_TRANSCRIPTION_END = '2027-02-26';
+
+/** The day OpenAI removes the snapshot `gpt-4o-mini-transcribe-2025-03-20`. */
+export const OPENAI_EARLY_TRANSCRIPTION_SNAPSHOT_END = '2027-01-20';
 
 /** OpenAI's speech-to-text models that end, each with its day (`YYYY-MM-DD`). */
 export const OPENAI_ENDING_TRANSCRIPTION_MODELS: Readonly<Record<string, string>> = {
@@ -42,7 +52,7 @@ export const OPENAI_ENDING_TRANSCRIPTION_MODELS: Readonly<Record<string, string>
   'gpt-4o-mini-transcribe': OPENAI_TRANSCRIPTION_END,
   'gpt-4o-mini-transcribe-2025-12-15': OPENAI_TRANSCRIPTION_END,
   'gpt-4o-transcribe-diarize': OPENAI_TRANSCRIPTION_END,
-  'gpt-4o-mini-transcribe-2025-03-20': '2027-01-20',
+  'gpt-4o-mini-transcribe-2025-03-20': OPENAI_EARLY_TRANSCRIPTION_SNAPSHOT_END,
 };
 
 /** The speech provider on `/v1/audio/speech`, as the speech runtime names it. */
@@ -84,6 +94,30 @@ const REALTIME_VOICE_FOR: Readonly<Record<string, string>> = {
   fable: 'ballad',
 };
 
+/**
+ * The voices `tts-1` and `tts-1-hd` take on `/v1/audio/speech`, read on
+ * 29 December 2026 (https://developers.openai.com/api/docs/guides/text-to-speech).
+ * The guide lists thirteen voices for the endpoint and this smaller set for
+ * these two models.
+ */
+export const OPENAI_SPEECH_ENDPOINT_SMALL_VOICE_SET = [
+  'alloy',
+  'ash',
+  'coral',
+  'echo',
+  'fable',
+  'onyx',
+  'nova',
+  'sage',
+  'shimmer',
+] as const;
+
+/** The models of `/v1/audio/speech` that take the smaller voice set. */
+const SMALL_VOICE_SET_MODELS: ReadonlySet<string> = new Set(['tts-1', 'tts-1-hd']);
+
+/** The voices the guide lists for `/v1/audio/speech` and not for those two models. */
+const VOICES_OUTSIDE_THE_SMALL_SET: ReadonlySet<string> = new Set(['ballad', 'verse', 'marin', 'cedar']);
+
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
@@ -108,6 +142,32 @@ function endOf(table: Readonly<Record<string, string>>, model: string | undefine
 function clean(value: string | undefined): string | undefined {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   return trimmed || undefined;
+}
+
+/**
+ * Whether `model` can be sent to `/v1/audio/speech` at `now`: a model that is
+ * not on the list, or one on the list before its day. No model is none to send.
+ */
+export function openAISpeechEndpointModelRuns(model: string | undefined, now: Date = new Date()): boolean {
+  const named = clean(model);
+  if (!named) return false;
+  const end = endOf(OPENAI_ENDING_SPEECH_MODELS, named);
+  return !end || !hasEnded(end, now);
+}
+
+/**
+ * Whether `/v1/audio/speech` takes `voice` with `model`, by OpenAI's guide.
+ * `ballad`, `verse`, `marin` and `cedar` are voices of the endpoint that
+ * `tts-1` and `tts-1-hd` lack. With no model named the answer is the one for
+ * those two models: a speech runtime that is given no model can name one of
+ * them by itself. A voice the guide does not list, such as one of a compatible
+ * server, is taken as given.
+ */
+export function openAISpeechEndpointTakesVoice(model: string | undefined, voice: string | undefined): boolean {
+  const named = clean(voice)?.toLowerCase();
+  if (!named || !VOICES_OUTSIDE_THE_SMALL_SET.has(named)) return true;
+  const sent = clean(model)?.toLowerCase();
+  return Boolean(sent) && !SMALL_VOICE_SET_MODELS.has(sent as string);
 }
 
 /** Whether `providerId` is one of the names a saved setting gives OpenAI speech. */
@@ -171,7 +231,9 @@ export interface OpenAIVoiceSetting {
  *
  * - a model that is not on the list is used as given, on `openai-tts`;
  * - a model on the list is used as given until its day, and `warn` receives
- *   one line per process that names the day and the replacement;
+ *   one line per process that names the day and the replacement; a voice the
+ *   model lacks (`marin` with `tts-1`) is not sent, so the speech runtime's
+ *   default voice speaks, and one line says so;
  * - from its day, and whenever no model is named, the setting resolves to
  *   `openai-realtime` with `gpt-realtime-2.1-mini`, and the voice to one the
  *   Realtime API has. No speech model of `/v1/audio/speech` outlives the day,
@@ -213,6 +275,15 @@ export function settleOpenAIVoice(
         `From that day wunderland speaks through ${replacement}. ${save}`,
       warn,
     );
+    if (!openAISpeechEndpointTakesVoice(model, voice)) {
+      printOnce(
+        `The speech model ${model} has no voice ${voice}. wunderland sends no voice with it, ` +
+          `so the default voice of the speech runtime speaks. ` +
+          `${model} takes ${OPENAI_SPEECH_ENDPOINT_SMALL_VOICE_SET.join(', ')}.`,
+        warn,
+      );
+      return { provider: OPENAI_SPEECH_ENDPOINT_PROVIDER, model, voice: undefined };
+    }
     return { provider: OPENAI_SPEECH_ENDPOINT_PROVIDER, model, voice };
   }
 

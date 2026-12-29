@@ -11,6 +11,8 @@ import {
   OPENAI_SPEECH_ENDPOINT_PROVIDER,
   isOpenAISpeechProvider,
   isOpenAITranscriptionProvider,
+  openAISpeechEndpointModelRuns,
+  openAISpeechEndpointTakesVoice,
   settleOpenAITranscriptionModel,
   settleOpenAIVoice,
 } from '../../platform/config/openai-speech-models.js';
@@ -53,7 +55,14 @@ export type ResolvedSpeechSettings = {
   openAISpeechProviderId: string;
   /** The model of `/v1/audio/speech` to send. Unset when none is named or the named one has ended. */
   openAISpeechEndpointModel?: string;
-  /** The voice of `/v1/audio/speech` to send. */
+  /**
+   * The voice of `/v1/audio/speech` to send. While that provider speaks it is
+   * the settled voice: one its model lacks is left out. While the Realtime
+   * provider speaks it is the named voice when every model of the endpoint
+   * takes it: the `speech-runtime` extension builds an `openai-tts` provider
+   * whichever provider is preferred, and names its model by itself when it is
+   * given none.
+   */
   openAISpeechEndpointVoice?: string;
   /** The model the Realtime provider speaks with. Unset while `/v1/audio/speech` speaks. */
   openAIRealtimeModel?: string;
@@ -127,37 +136,66 @@ function present(value: string | undefined): string | undefined {
  * settings of other vendors are not read here.
  *
  * OpenAI's models are settled against the list of ending ones
- * (`platform/config/openai-speech-models.ts`): a named model of
- * `/v1/audio/speech` speaks until its day, and from that day, or with no model
- * named, OpenAI speech is the `openai-realtime` provider.
+ * (`platform/config/openai-speech-models.ts`). Which of OpenAI's two speech
+ * providers speaks is decided in this order:
+ *
+ * 1. `providerDefaults.tts` names `openai-realtime`: that provider. It names
+ *    the provider and stands, as it does when it names another vendor.
+ * 2. `OPENAI_TTS_DEFAULT_MODEL` names a model of `/v1/audio/speech` that runs:
+ *    `openai-tts` with that model, until the model's day. The variable wins
+ *    over the saved settings, also over a saved `voiceProvider` of
+ *    `openai-realtime`.
+ * 3. The saved `voiceProvider` is `openai-realtime`: that provider.
+ * 4. The saved `voiceProvider` is `openai` or `openai-tts` and its
+ *    `voiceModel` runs: `openai-tts` with that model, until the model's day.
+ * 5. Otherwise `openai-realtime`: no model is named, or the named one ended.
+ *
+ * A line about an ending model is printed only for a model that is sent, or
+ * for one whose end moved the provider: while the Realtime provider is chosen
+ * by 1 or 3, a model named for `/v1/audio/speech` is not read.
+ *
+ * The model and the voice of `/v1/audio/speech` are handed on only while that
+ * provider speaks, with one exception for the voice (see
+ * `openAISpeechEndpointVoice`).
  */
 export function resolveSpeechSettings(opts: SpeechSettingsSource = {}): ResolvedSpeechSettings {
   const env = opts.env ?? process.env;
   const saved = opts.saved ?? {};
-  const clock = { now: opts.now, warn: opts.warn };
+  const now = opts.now ?? new Date();
+  const clock = { now, warn: opts.warn };
 
   const savedVoiceIsOpenAI = isOpenAISpeechProvider(saved.voiceProvider);
   const savedVoiceIsRealtime = present(saved.voiceProvider)?.toLowerCase() === OPENAI_REALTIME_PROVIDER;
   const savedVoiceIsEndpoint = savedVoiceIsOpenAI && !savedVoiceIsRealtime;
-  const chosenTts = present(opts.providerDefaults?.tts) ?? (savedVoiceIsOpenAI ? present(saved.voiceProvider) : undefined);
-  const asksRealtime = chosenTts?.toLowerCase() === OPENAI_REALTIME_PROVIDER;
+  const defaultTts = present(opts.providerDefaults?.tts);
+  const chosenTts = defaultTts ?? (savedVoiceIsOpenAI ? present(saved.voiceProvider) : undefined);
 
   // The model and voice of /v1/audio/speech: the environment, then a setting saved for that provider.
   const envVoice = present(env['OPENAI_TTS_DEFAULT_VOICE']);
   const envSpeechModel = present(env['OPENAI_TTS_DEFAULT_MODEL']);
   const endpointVoice = envVoice ?? (savedVoiceIsEndpoint ? present(saved.voiceVoice) : undefined);
-  const endpoint = settleOpenAIVoice(
-    {
-      provider: OPENAI_SPEECH_ENDPOINT_PROVIDER,
-      model: envSpeechModel ?? (savedVoiceIsEndpoint ? present(saved.voiceModel) : undefined),
-      voice: endpointVoice,
-    },
-    { ...clock, namedBy: envSpeechModel ? 'OPENAI_TTS_DEFAULT_MODEL' : 'voiceModel' },
-  );
-  const endpointSpeaks = endpoint.provider === OPENAI_SPEECH_ENDPOINT_PROVIDER;
+  const savedEndpointModel = savedVoiceIsEndpoint ? present(saved.voiceModel) : undefined;
+  const envSpeechModelRuns = openAISpeechEndpointModelRuns(envSpeechModel, now);
+  // The environment's model while it runs, then the saved one. An ended model of the
+  // environment is named only when nothing is saved, so its line is printed.
+  const endpointModelIsTheEnvironments = Boolean(envSpeechModel) && (envSpeechModelRuns || !savedEndpointModel);
+  // providerDefaults names the provider and stands. A saved Realtime provider
+  // gives way to a model of the environment while that model runs.
+  const realtimeIsChosen =
+    defaultTts?.toLowerCase() === OPENAI_REALTIME_PROVIDER || (savedVoiceIsRealtime && !envSpeechModelRuns);
+  const endpoint = realtimeIsChosen
+    ? undefined
+    : settleOpenAIVoice(
+      {
+        provider: OPENAI_SPEECH_ENDPOINT_PROVIDER,
+        model: endpointModelIsTheEnvironments ? envSpeechModel : savedEndpointModel,
+        voice: endpointVoice,
+      },
+      { ...clock, namedBy: endpointModelIsTheEnvironments ? 'OPENAI_TTS_DEFAULT_MODEL' : 'voiceModel' },
+    );
+  const endpointSpeaks = endpoint?.provider === OPENAI_SPEECH_ENDPOINT_PROVIDER;
 
-  // OpenAI speech: /v1/audio/speech while its named model runs and nothing asks for the Realtime provider.
-  const openai = endpointSpeaks && !asksRealtime
+  const openai = endpoint && endpointSpeaks
     ? endpoint
     : settleOpenAIVoice(
       {
@@ -197,8 +235,10 @@ export function resolveSpeechSettings(opts: SpeechSettingsSource = {}): Resolved
     sttProviderId: normalizePreferredSpeechProviderId('stt', chosenStt),
     runtimeTtsProviderId,
     openAISpeechProviderId,
-    openAISpeechEndpointModel: endpointSpeaks ? endpoint.model : undefined,
-    openAISpeechEndpointVoice: endpointVoice,
+    openAISpeechEndpointModel: endpoint && endpointSpeaks ? endpoint.model : undefined,
+    openAISpeechEndpointVoice: endpoint && endpointSpeaks
+      ? endpoint.voice
+      : openAISpeechEndpointTakesVoice(undefined, endpointVoice) ? endpointVoice : undefined,
     openAIRealtimeModel: openAISpeechProviderId === OPENAI_REALTIME_PROVIDER ? openai.model : undefined,
     openAIVoice: openai.voice,
     openAITranscriptionModel,
@@ -214,15 +254,31 @@ export function createSpeechRuntimeEnv(
   env: Record<string, string | undefined>,
   speech: ResolvedSpeechSettings,
 ): Record<string, string | undefined> {
-  return {
+  const settled: Record<string, string | undefined> = {
     ...env,
     OPENAI_TTS_DEFAULT_MODEL: speech.openAISpeechEndpointModel,
     ...(speech.openAIRealtimeModel ? { OPENAI_REALTIME_TTS_MODEL: speech.openAIRealtimeModel } : null),
-    ...(speech.openAIVoice ? { OPENAI_TTS_DEFAULT_VOICE: speech.openAIVoice } : null),
     ...(speech.openAITranscriptionModel ? { WHISPER_MODEL_DEFAULT: speech.openAITranscriptionModel } : null),
   };
+  // The voice that was settled, or none: a voice the speaking model lacks does not stay in `env`.
+  if (speech.openAIVoice) settled['OPENAI_TTS_DEFAULT_VOICE'] = speech.openAIVoice;
+  else delete settled['OPENAI_TTS_DEFAULT_VOICE'];
+  return settled;
 }
 
+/**
+ * The options of the `speech-runtime` and `voice-synthesis` extensions, from
+ * the settled speech settings (see {@link resolveSpeechSettings}).
+ *
+ * `wunderland chat` and `wunderland start` pass the settings setup saved. A
+ * caller that passes none, such as a host that builds an agent through the
+ * library, gets the environment settled by the same rule.
+ *
+ * The `speech-runtime` extension takes a model and a voice for its
+ * `openai-tts` provider and has no option for a Realtime model or voice, so
+ * the saved Realtime model and voice travel only in the variables
+ * {@link createSpeechRuntimeEnv} writes for a speech runtime built from them.
+ */
 export function createSpeechExtensionEnvOverrides(
   opts: SpeechSettingsSource = {},
 ): Record<string, { options: Record<string, string | undefined> }> {
