@@ -42,12 +42,14 @@ export function envKeyFor(providerId: string, env: Env = process.env): string | 
  * The provider a key belongs to, for a key given without one: the provider
  * whose variable holds it.
  *
- * @returns The provider, or `undefined` when no variable holds the key.
+ * @returns The provider, or `undefined` when no variable holds the key, or
+ *   more than one does (a gateway's key, say), which leaves it to the caller.
  */
 export function providerOfKey(apiKey: string, env: Env = process.env): KeyedProviderId | undefined {
   const key = apiKey.trim();
   if (!key) return undefined;
-  return (Object.keys(PROVIDER_API_KEY_ENV) as KeyedProviderId[]).find((id) => envKeyFor(id, env) === key);
+  const holders = (Object.keys(PROVIDER_API_KEY_ENV) as KeyedProviderId[]).filter((id) => envKeyFor(id, env) === key);
+  return holders.length === 1 ? holders[0] : undefined;
 }
 
 /** Where {@link apiKeyForProvider} looks for a key. */

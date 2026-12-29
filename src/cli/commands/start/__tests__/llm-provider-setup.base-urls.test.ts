@@ -647,6 +647,24 @@ describe('start: the LLM judge', () => {
   }, 30_000);
 });
 
+describe('start: an LLM judge with no model configured', () => {
+  it.each([
+    ['openai', 'gpt-6-luna'],
+    ['openrouter', 'openai/gpt-6-luna'],
+    ['anthropic', 'claude-haiku-5-5'],
+  ])('a %s judge runs on %s, a model of its own provider', async (judgeProvider, model) => {
+    pointVariablesAtFake();
+    setKeys('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY');
+    const ctx = await startCtx('openai', { hitl: { mode: 'llm-judge', judgeProvider } });
+
+    expect(await ctx.llmJudgeHandler({ name: 'send_message', hasSideEffects: true }, {})).toBe(true);
+
+    expect(posts('/').length).toBeGreaterThanOrEqual(1);
+    for (const request of posts('/')) expect(request.body.model).toBe(model);
+    expect(escaped).toEqual([]);
+  }, 30_000);
+});
+
 describe("start: an LLM judge whose provider has no key", () => {
   it.each([
     ['an OpenAI primary and an Anthropic judge', 'openai', 'OPENAI_API_KEY', 'anthropic'],
@@ -1516,6 +1534,33 @@ describe('chat: the primary provider, the query router and the LLM caller', () =
     const urls = new Set(posts('/').map((r) => r.url));
     expect([...urls]).toEqual(['/anthropic/v1/messages']);
     expect(escaped).toEqual([]);
+  }, 120_000);
+
+  it('an Anthropic primary with an OpenRouter key embeds the corpus at OPENROUTER_BASE_URL', async () => {
+    pointVariablesAtFake();
+    setKeys('ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY');
+
+    const router = await routerFor('anthropic', KEYS.ANTHROPIC_API_KEY);
+    expect(router).not.toBeNull();
+    await router!.close();
+
+    const embeddings = posts('/').filter(isEmbedding);
+    expect(embeddings.length).toBeGreaterThanOrEqual(1);
+    for (const request of embeddings) {
+      expect(request.url).toBe('/openrouter/api/v1/embeddings');
+      expect(request.headers['authorization']).toBe(`Bearer ${KEYS.OPENROUTER_API_KEY}`);
+    }
+    expect(escaped).toEqual([]);
+  }, 120_000);
+
+  it('a start that gave no router does not stand in the way of a later one', async () => {
+    pointVariablesAtFake();
+    expect(await initCliQueryRouter({ logger: silent })).toBeNull();
+
+    setKeys('OPENAI_API_KEY');
+    const router = await routerFor('openai', KEYS.OPENAI_API_KEY);
+    expect(router).not.toBeNull();
+    await router!.close();
   }, 120_000);
 
   it("a Gemini primary goes to Google's own API, not to the OpenAI-compatible root its turns use", async () => {

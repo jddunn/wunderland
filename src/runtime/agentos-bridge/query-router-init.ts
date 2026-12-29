@@ -82,7 +82,8 @@ export interface CliQueryRouterOptions {
   /**
    * Separate API key for embedding calls. Left out, corpus embeddings use
    * `OPENAI_API_KEY`, else the classifier's key when it is OpenAI's or
-   * OpenRouter's; with neither, the router retrieves by keyword.
+   * OpenRouter's, else `OPENROUTER_API_KEY`; with none, the router retrieves
+   * by keyword.
    */
   embeddingApiKey?: string;
 
@@ -405,7 +406,7 @@ function embeddingCredentials(
     return credentialsOf(provider, embeddingApiKey, embeddingBaseUrl);
   }
   const openAi = credentialsOf('openai', undefined, baseUrlFor('openai'));
-  return openAi ?? (llm.provider === 'openai' || llm.provider === 'openrouter' ? llm : undefined);
+  return openAi ?? (llm.provider === 'openai' || llm.provider === 'openrouter' ? llm : credentialsOf('openrouter'));
 }
 
 /**
@@ -678,7 +679,10 @@ export async function initCliQueryRouter(
   })();
 
   try {
-    return await initPromise;
+    const router = await initPromise;
+    // Not started, or failed: a later call, with a key or a provider this one lacked, tries again.
+    if (!router) initPromise = null;
+    return router;
   } catch {
     // Reset so subsequent calls can retry instead of replaying the failure.
     initPromise = null;

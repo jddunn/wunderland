@@ -15,6 +15,7 @@ import {
   detectOllamaInstall,
 } from '../../ollama/ollama-manager.js';
 import {
+  defaultJudgeModel,
   resolveLlmProviderAndModel,
 } from '../../../platform/config/provider-defaults.js';
 import { resolveAgentWorkspaceBaseDir, sanitizeAgentWorkspaceId } from '../../../runtime/tools/workspace.js';
@@ -264,7 +265,7 @@ export async function setupLlmProvider(ctx: any): Promise<boolean> {
     try {
       const { hitl } = await import('@framers/agentos');
       const judgeHandler = hitl.llmJudge({
-        model: (cfg?.hitl as any)?.judgeModel || 'gpt-6-luna',
+        model: (cfg?.hitl as any)?.judgeModel || defaultJudgeModel(judgeProvider),
         provider: judgeProvider,
         criteria:
           (cfg?.hitl as any)?.judgeCriteria ||

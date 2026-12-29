@@ -73,6 +73,7 @@ import { buildAgenticSystemPrompt } from '../../runtime/execution/system-prompt-
 import { buildOllamaRuntimeOptions } from '../../runtime/tools/ollama-options.js';
 import { createRequestFolderAccessTool } from '../../runtime/tools/RequestFolderAccessTool.js';
 import {
+  defaultJudgeModel,
   resolveLlmProviderAndModel,
 } from '../../platform/config/provider-defaults.js';
 import {
@@ -1426,7 +1427,10 @@ export default async function cmdChat(
         throw new Error(`no API key for its provider "${judgeProvider}"`);
       }
       const judgeHandler = hitl.llmJudge({
-        model: (cfg?.hitl as any)?.judgeModel || model || 'gpt-6-luna',
+        model:
+          (cfg?.hitl as any)?.judgeModel ||
+          (judgeProvider === providerId && model) ||
+          defaultJudgeModel(judgeProvider),
         provider: judgeProvider,
         criteria:
           (cfg?.hitl as any)?.judgeCriteria ||

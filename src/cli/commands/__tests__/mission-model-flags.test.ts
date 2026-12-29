@@ -82,6 +82,14 @@ describe('missionCallerOptions', () => {
   });
 });
 
+describe('missionCallerOptions: base-URL variables', () => {
+  it("passes on the variable of a provider AgentOS does not read one for, and not Gemini's OpenAI-compatible root", () => {
+    expect(missionCallerOptions('groq/llama-3.3-70b-versatile', runtime, { GROQ_BASE_URL: ' https://gateway.example/groq ' }).baseUrl).toBe('https://gateway.example/groq');
+    expect(missionCallerOptions('groq/llama-3.3-70b-versatile', runtime, {}).baseUrl).toBeUndefined();
+    expect(missionCallerOptions('gemini/gemini-3.8-flash', runtime, { GEMINI_BASE_URL: 'https://gateway.example/v1beta/openai' }).baseUrl).toBeUndefined();
+  });
+});
+
 describe('assertQualityFloor', () => {
   it('rejects a local model when the assistant floor is required', () => {
     expect(() =>

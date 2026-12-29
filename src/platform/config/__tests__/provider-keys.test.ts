@@ -10,6 +10,10 @@ describe('providerOfKey', () => {
     expect(providerOfKey('sk-of-nobody', env)).toBeUndefined();
     expect(providerOfKey('   ', env)).toBeUndefined();
   });
+
+  it('names none for a key two variables hold, such as one key of a gateway', () => {
+    expect(providerOfKey('sk-gateway', { OPENAI_API_KEY: 'sk-gateway', ANTHROPIC_API_KEY: 'sk-gateway' })).toBeUndefined();
+  });
 });
 
 describe('envKeyFor', () => {

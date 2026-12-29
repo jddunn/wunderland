@@ -130,7 +130,10 @@ export function missionCallerOptions(
   const slash = flag ? flag.indexOf('/') : -1;
   const provider = flag && slash > 0 ? flag.slice(0, slash) : runtime.providerId;
   const model = flag ? flag.slice(slash + 1) : runtime.model;
-  const baseUrl = agentosBaseUrlFor(provider, env);
+  // AgentOS does not read these four providers' base-URL variables itself. GEMINI_BASE_URL names an OpenAI-compatible
+  // root here, which AgentOS's Gemini provider does not speak, so it is left out.
+  const own = ['groq', 'together', 'mistral', 'xai'].includes(provider) ? env[PROVIDER_ENV[provider].baseUrlEnv!]?.trim() : undefined;
+  const baseUrl = agentosBaseUrlFor(provider, env) ?? (own || undefined);
   return { provider, model, ...(baseUrl ? { baseUrl } : {}) };
 }
 
