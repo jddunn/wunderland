@@ -14,7 +14,7 @@
  */
 
 import { resolveRuntimeConfig } from './workflows.js';
-import { resolveMissionModel, type MissionModel } from './mission-model-flags.js';
+import { missionCallerOptions, resolveMissionModel, type MissionModel } from './mission-model-flags.js';
 import { shutdownWunderlandOtel, startWunderlandOtel } from '../../platform/observability/otel.js';
 import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
 import type { GlobalFlags } from '../types.js';
@@ -646,27 +646,14 @@ async function runNaturalLanguageMission(
 
   try {
     // Build LLM callers — supports ALL provider types including CLI (claude-code-cli, gemini-cli)
-    // Uses the full AgentOS provider resolution chain: resolveModelOption → resolveProvider → createProviderManager
-    const plannerProvider = plannerModelFlag?.includes('/') ? plannerModelFlag.split('/')[0] : undefined;
-    const plannerModel = plannerModelFlag?.includes('/') ? plannerModelFlag.split('/')[1] : plannerModelFlag;
-    const execProvider = executionModelFlag?.includes('/') ? executionModelFlag.split('/')[0] : undefined;
-    const execModel = executionModelFlag?.includes('/') ? executionModelFlag.split('/')[1] : executionModelFlag;
-
+    // Uses the full AgentOS provider resolution chain: resolveModelOption → resolveProvider → createProviderManager,
+    // which reads each named provider's own key.
+    const callerRuntime = { providerId: runtimeProviderId, model: runtimeModel };
     const { plannerCaller, executionCaller, plannerModel: resolvedPlannerModel, executionModel: resolvedExecModel } =
       await buildSplitCallers(
-        {
-          provider: plannerProvider ?? runtimeProviderId,
-          model: plannerModel ?? runtimeModel,
-          apiKey: runtimeApiKey,
-          baseUrl: baseRuntime.llm.baseUrl,
-        },
+        missionCallerOptions(plannerModelFlag, callerRuntime, process.env),
         executionModelFlag
-          ? {
-              provider: execProvider ?? runtimeProviderId,
-              model: execModel ?? runtimeModel,
-              apiKey: runtimeApiKey,
-              baseUrl: baseRuntime.llm.baseUrl,
-            }
+          ? missionCallerOptions(executionModelFlag, callerRuntime, process.env)
           : undefined, // Same as planner if not specified
       );
 

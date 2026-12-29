@@ -40,7 +40,8 @@ import type { WunderlandAgentRagConfig } from '../../channels/api/types.js';
 import type { MemorySystem } from '../../memory/index.js';
 import type { IVectorStore, IEmbeddingManager } from '@framers/agentos';
 import { chatSettings } from '../../platform/config/openai-request.js';
-import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
+import { agentosBaseUrlFor, baseUrlFor } from '../../platform/config/provider-base-urls.js';
+import { envKeyFor, providerOfKey } from '../../platform/config/provider-keys.js';
 import { operationIdHeaders } from '../../platform/config/operation-id.js';
 import {
   buildUnifiedRetrieverFromConfig,
@@ -57,16 +58,31 @@ import {
  * for the current agent session.
  */
 export interface CliQueryRouterOptions {
+  /**
+   * The provider `apiKey` and `baseUrl` belong to, by AgentOS's name for it
+   * (`openai`, `anthropic`, `openrouter`, `gemini`, `ollama`). Left out, it is
+   * the provider whose variable holds the key; a key no variable holds starts
+   * no router, since nothing says which vendor it may be sent to.
+   */
+  provider?: string;
+
   /** LLM API key for the classifier and generator. */
   apiKey?: string;
 
   /**
-   * Base URL override for the LLM provider (e.g. OpenRouter compatibility
-   * endpoint or a local Ollama URL).
+   * Base URL override for the LLM provider (e.g. a gateway or a local Ollama
+   * URL). Not read for Gemini, whose calls go to Google's own API.
    */
   baseUrl?: string;
 
-  /** Separate API key for embedding calls (defaults to `apiKey`). */
+  /** The provider `embeddingApiKey` belongs to. Left out, it is found as `provider` is. */
+  embeddingProvider?: string;
+
+  /**
+   * Separate API key for embedding calls. Left out, corpus embeddings use
+   * `OPENAI_API_KEY`, else `apiKey` when it is OpenAI's or OpenRouter's; with
+   * neither, the router retrieves by keyword.
+   */
   embeddingApiKey?: string;
 
   /** Separate base URL for embedding calls. */
@@ -320,6 +336,89 @@ function normalizeModel(
   return normalized.startsWith('openai/') ? normalized.slice('openai/'.length) : normalized;
 }
 
+/** A key and base URL, with the AgentOS provider they belong to. */
+interface ProviderCredentials {
+  provider: string;
+  apiKey: string;
+  baseUrl?: string;
+}
+
+/**
+ * The provider, key and base URL of the classifier's and the generator's
+ * calls. AgentOS refuses a key that comes without its provider, so every key
+ * here has one: the caller's, or the provider whose variable holds the key.
+ *
+ * @returns The credentials, or `undefined` when there is no key, or none whose
+ *   provider is known.
+ */
+function llmCredentials(opts: CliQueryRouterOptions): ProviderCredentials | undefined {
+  if (opts.apiKey) {
+    const provider = opts.provider || providerOfKey(opts.apiKey);
+    if (!provider) return undefined;
+    // The base URL wunderland's own Gemini turns use is Google's OpenAI-compatible root; AgentOS's provider
+    // speaks Google's own API.
+    const baseUrl = provider === 'gemini' ? undefined : opts.baseUrl || agentosBaseUrlFor(provider);
+    return { provider, apiKey: opts.apiKey, baseUrl };
+  }
+  const provider = shouldUseOpenRouter(opts.model) ? 'openrouter' : 'openai';
+  const apiKey = envKeyFor(provider);
+  if (!apiKey) return undefined;
+  // The base URL is `opts.provider`'s: it does not go with another vendor's key.
+  const baseUrl = !opts.provider || opts.provider === provider ? opts.baseUrl : undefined;
+  return { provider, apiKey, baseUrl: baseUrl || agentosBaseUrlFor(provider) };
+}
+
+/**
+ * The provider, key and base URL of the corpus embeddings. The router embeds
+ * with OpenAI's `text-embedding-3-small`, which OpenAI and OpenRouter serve.
+ *
+ * @returns The credentials, or `undefined` when neither vendor's key is there.
+ */
+function embeddingCredentials(
+  opts: CliQueryRouterOptions,
+  llm: ProviderCredentials,
+): ProviderCredentials | undefined {
+  if (opts.embeddingApiKey) {
+    const provider =
+      opts.embeddingProvider ||
+      providerOfKey(opts.embeddingApiKey) ||
+      (opts.embeddingApiKey === llm.apiKey ? llm.provider : undefined);
+    if (provider) {
+      return { provider, apiKey: opts.embeddingApiKey, baseUrl: opts.embeddingBaseUrl || agentosBaseUrlFor(provider) };
+    }
+  }
+  const openAiKey = envKeyFor('openai');
+  if (openAiKey) {
+    return { provider: 'openai', apiKey: openAiKey, baseUrl: opts.embeddingBaseUrl || baseUrlFor('openai') };
+  }
+  return llm.provider === 'openai' || llm.provider === 'openrouter'
+    ? { ...llm, baseUrl: opts.embeddingBaseUrl || llm.baseUrl }
+    : undefined;
+}
+
+/**
+ * The models of the classifier and the generator. OpenAI and OpenRouter have a
+ * default for each; another vendor serves neither, so its own model answers the
+ * deep tiers too unless `modelDeep` names one.
+ */
+function routerModels(
+  provider: string,
+  opts: CliQueryRouterOptions,
+): { classifierModel?: string; generationModel?: string; generationModelDeep?: string } {
+  if (provider === 'openai' || provider === 'openrouter') {
+    const useOpenRouter = provider === 'openrouter';
+    const standard = normalizeModel(opts.model, useOpenRouter, 'gpt-6-luna');
+    return {
+      classifierModel: standard,
+      generationModel: standard,
+      generationModelDeep: normalizeModel(opts.modelDeep, useOpenRouter, 'gpt-6.2-sol'),
+    };
+  }
+  const standard = opts.model?.trim();
+  if (!standard) return {};
+  return { classifierModel: standard, generationModel: standard, generationModelDeep: opts.modelDeep?.trim() || standard };
+}
+
 // ============================================================================
 // Config builder
 // ============================================================================
@@ -327,26 +426,13 @@ function normalizeModel(
 /**
  * Builds the full {@link QueryRouterConfig} from CLI session options.
  * Falls back to environment variables when explicit overrides are not supplied.
+ *
+ * @returns The config, or `undefined` when no key with a known provider is there.
  */
-function buildCliQueryRouterConfig(opts: CliQueryRouterOptions): QueryRouterConfig {
-  const useOR = shouldUseOpenRouter(opts.model);
-  const standardModel = normalizeModel(opts.model, useOR, 'gpt-6-luna');
-
-  // Provider config
-  const apiKey =
-    opts.apiKey ||
-    (useOR ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY) ||
-    process.env.OPENROUTER_API_KEY ||
-    process.env.OPENAI_API_KEY;
-  const baseUrl =
-    opts.baseUrl ||
-    (useOR ? baseUrlFor('openrouter') : undefined);
-
-  // Embedding config — prefer a direct OpenAI key for embeddings
-  const embeddingApiKey = opts.embeddingApiKey || process.env.OPENAI_API_KEY || apiKey;
-  const embeddingBaseUrl =
-    opts.embeddingBaseUrl ||
-    (embeddingApiKey === process.env.OPENAI_API_KEY ? baseUrlFor('openai') : baseUrl);
+function buildCliQueryRouterConfig(opts: CliQueryRouterOptions): QueryRouterConfig | undefined {
+  const llm = llmCredentials(opts);
+  if (!llm) return undefined;
+  const embedding = embeddingCredentials(opts, llm);
 
   // Deep-research (requires SERPER_API_KEY)
   const deepResearchEnabled = Boolean(process.env.SERPER_API_KEY);
@@ -375,13 +461,15 @@ function buildCliQueryRouterConfig(opts: CliQueryRouterOptions): QueryRouterConf
 
   return {
     knowledgeCorpus: corpusPaths,
-    classifierModel: standardModel,
-    generationModel: standardModel,
-    generationModelDeep: normalizeModel(opts.modelDeep, useOR, 'gpt-6.2-sol'),
-    apiKey,
-    baseUrl,
-    embeddingApiKey,
-    embeddingBaseUrl,
+    ...routerModels(llm.provider, opts),
+    classifierProvider: llm.provider,
+    generationProvider: llm.provider,
+    apiKey: llm.apiKey,
+    baseUrl: llm.baseUrl,
+    // Without embedding credentials `openai` has no key either, and the router retrieves by keyword.
+    embeddingProvider: embedding?.provider ?? 'openai',
+    embeddingApiKey: embedding?.apiKey,
+    embeddingBaseUrl: embedding?.baseUrl,
     graphEnabled: false,
     deepResearchEnabled,
     rerank: opts.rerankerService && opts.rerankChain
@@ -477,9 +565,15 @@ export async function initCliQueryRouter(
     // Note: even with empty knowledgeCorpus, the QueryRouter loads bundled
     // platform knowledge (243 entries) so it can still answer platform questions.
 
-    // Bail early if no API key is available — classifier/generator need one.
-    if (!config.apiKey) {
-      logger.debug('[QueryRouter] No LLM API key available, skipping init.');
+    // The classifier and the generator need a key, and its provider.
+    if (!config) {
+      if (opts.apiKey) {
+        logger.warn(
+          '[QueryRouter] Not started: no provider was given for its key, and no provider variable (such as OPENAI_API_KEY) holds that key.',
+        );
+      } else {
+        logger.debug('[QueryRouter] No LLM API key available, skipping init.');
+      }
       return null;
     }
 

@@ -17,7 +17,8 @@
  * @module wunderland/cli/mission-model-flags
  */
 
-import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
+import { agentosBaseUrlFor, baseUrlFor } from '../../platform/config/provider-base-urls.js';
+import { PROVIDER_API_KEY_ENV } from '../../platform/config/provider-keys.js';
 
 /** Runtime LLM config shape shared by the mission-run and NL-mission paths. */
 export interface MissionModel {
@@ -47,18 +48,18 @@ const PROVIDER_ENV: Record<string, { key: string; baseUrlEnv?: string; defaultBa
   // send its key to OpenAI and 401 (observed live 2026-07-24 with anthropic).
   // OpenAI, Anthropic and OpenRouter read their base-URL variable through
   // baseUrlFor, the same join `start` uses, so they carry no default here.
-  openai: { key: 'OPENAI_API_KEY' },
-  anthropic: { key: 'ANTHROPIC_API_KEY' },
-  openrouter: { key: 'OPENROUTER_API_KEY' },
+  openai: { key: PROVIDER_API_KEY_ENV.openai },
+  anthropic: { key: PROVIDER_API_KEY_ENV.anthropic },
+  openrouter: { key: PROVIDER_API_KEY_ENV.openrouter },
   gemini: {
-    key: 'GEMINI_API_KEY',
+    key: PROVIDER_API_KEY_ENV.gemini,
     baseUrlEnv: 'GEMINI_BASE_URL',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
   },
-  groq: { key: 'GROQ_API_KEY', baseUrlEnv: 'GROQ_BASE_URL', defaultBaseUrl: 'https://api.groq.com/openai/v1' },
-  together: { key: 'TOGETHER_API_KEY', baseUrlEnv: 'TOGETHER_BASE_URL', defaultBaseUrl: 'https://api.together.xyz/v1' },
-  mistral: { key: 'MISTRAL_API_KEY', baseUrlEnv: 'MISTRAL_BASE_URL', defaultBaseUrl: 'https://api.mistral.ai/v1' },
-  xai: { key: 'XAI_API_KEY', baseUrlEnv: 'XAI_BASE_URL', defaultBaseUrl: 'https://api.x.ai/v1' },
+  groq: { key: PROVIDER_API_KEY_ENV.groq, baseUrlEnv: 'GROQ_BASE_URL', defaultBaseUrl: 'https://api.groq.com/openai/v1' },
+  together: { key: PROVIDER_API_KEY_ENV.together, baseUrlEnv: 'TOGETHER_BASE_URL', defaultBaseUrl: 'https://api.together.xyz/v1' },
+  mistral: { key: PROVIDER_API_KEY_ENV.mistral, baseUrlEnv: 'MISTRAL_BASE_URL', defaultBaseUrl: 'https://api.mistral.ai/v1' },
+  xai: { key: PROVIDER_API_KEY_ENV.xai, baseUrlEnv: 'XAI_BASE_URL', defaultBaseUrl: 'https://api.x.ai/v1' },
 };
 
 /** Model-id / provider patterns that indicate a local, below-floor model. */
@@ -100,6 +101,37 @@ export function resolveMissionModel(
   }
   const baseUrl = resolveMissionProviderBaseUrl(providerId, env);
   return { providerId, model, apiKey, baseUrl };
+}
+
+/** What AgentOS's mission callers (`buildSplitCallers`) are given for one model. */
+export interface MissionCallerOptions {
+  provider: string;
+  model: string;
+  baseUrl?: string;
+}
+
+/**
+ * A `--planner-model` / `--execution-model` flag as AgentOS's mission callers
+ * take it: the provider and the model, and no key. AgentOS reads the named
+ * provider's own key from its variable, so the runtime provider's key never
+ * goes to another vendor. The base URL is the one AgentOS's provider takes,
+ * the host root for Anthropic; {@link resolveMissionModel} returns the root
+ * wunderland's own requests take.
+ *
+ * @param flag    The raw flag value (`provider/model`, split on the first slash; a bare `model`; or undefined).
+ * @param runtime The runtime default's provider and model.
+ * @param env     The environment to read the base-URL variables from.
+ */
+export function missionCallerOptions(
+  flag: string | undefined,
+  runtime: Pick<MissionModel, 'providerId' | 'model'>,
+  env: Record<string, string | undefined>,
+): MissionCallerOptions {
+  const slash = flag ? flag.indexOf('/') : -1;
+  const provider = flag && slash > 0 ? flag.slice(0, slash) : runtime.providerId;
+  const model = flag ? flag.slice(slash + 1) : runtime.model;
+  const baseUrl = agentosBaseUrlFor(provider, env);
+  return { provider, model, ...(baseUrl ? { baseUrl } : {}) };
 }
 
 /**

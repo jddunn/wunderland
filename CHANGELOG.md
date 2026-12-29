@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed: each provider's key goes to that provider alone, and the query router runs on `@framers/agentos` 0.27
+
+`@framers/agentos` 0.26 refuses a key that comes without its provider, since it would go to whichever provider the environment names. wunderland now names the provider of every key it hands AgentOS, and stops handing the primary provider's key to another vendor.
+
+- `wunderland chat`'s query router calls the primary provider with the primary provider's key and base URL. Before, AgentOS took the provider from the environment, so an Anthropic or Gemini agent with `OPENAI_API_KEY` set had its classifier's calls sent to OpenAI on the wrong key and refused, and an OpenAI agent running on an `OPENROUTER_API_KEY` had them sent to OpenAI's address. The corpus embeddings use `OPENAI_API_KEY`, else `OPENROUTER_API_KEY`; with neither, the router retrieves by keyword.
+- The LLM judge (`hitl.mode: "llm-judge"`) runs on its own provider's key. Before, a judge whose provider had no key was sent the primary provider's: the call was refused and every tool call was rejected. Now no judge starts, one line says which key is missing, and tool calls take the approval they would have without a judge.
+- `wunderland mission "<goal>"` with `--planner-model` or `--execution-model` naming another provider uses that provider's own key and base URL, and splits the flag on its first slash, so `openrouter/anthropic/claude-sonnet-5.5` keeps its model. An Anthropic runtime default reaches Anthropic's Messages API.
+- `CliQueryRouterOptions` has `provider` and `embeddingProvider`. A key given without one is matched to the provider variable that holds it; a key no variable holds starts no router, and one line says so.
+
+Migration: an agent whose judge ran on another provider's key needs that provider's variable (`OPENAI_API_KEY` for the default judge) or `hitl.judgeProvider` set to a provider it has a key for.
+
 ### Fixed: agents answer on OpenAI's GPT-5 and GPT-6 models, and no default names a model that ends on 14 January 2027
 
 The runtime sent every OpenAI model `max_tokens`, `temperature` and `tools` on `/v1/chat/completions`. GPT-5 and GPT-6 models answer 400 to that, so every turn on one failed. The request is now shaped per model:

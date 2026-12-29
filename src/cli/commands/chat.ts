@@ -92,6 +92,7 @@ import { injectMemoryContext } from '../../memory/index.js';
 import { ContextWindowManager, MarkdownWorkingMemory } from '@framers/agentos/memory';
 import type { InfiniteContextConfig } from '@framers/agentos/memory';
 import { agentosBaseUrlFor, baseUrlFor, primaryBaseUrlFor } from '../../platform/config/provider-base-urls.js';
+import { apiKeyForProvider } from '../../platform/config/provider-keys.js';
 import {
   createChatLlmCaller,
   initCliQueryRouter,
@@ -1225,16 +1226,16 @@ export default async function cmdChat(
       seedId,
     );
 
-    // The router's Anthropic calls go through AgentOS's provider, which takes the
-    // host root; every other provider takes the API root.
-    const queryRouterBaseUrl = (providerId === 'anthropic' ? agentosBaseUrlFor('anthropic') : llmBaseUrl) || undefined;
+    // A CLI provider takes no key: the one `chat` holds then is OpenAI's, and so
+    // are the models the router's calls use.
+    const isCliProvider = providerId === 'claude-code-cli' || providerId === 'gemini-cli';
     const qrOpts: CliQueryRouterOptions = {
+      provider: isCliProvider ? 'openai' : providerId,
       apiKey: llmApiKey || undefined,
-      baseUrl: queryRouterBaseUrl,
-      embeddingApiKey: process.env['OPENAI_API_KEY'] || llmApiKey || undefined,
-      embeddingBaseUrl:
-        process.env['OPENAI_API_KEY'] ? undefined : queryRouterBaseUrl,
-      model: model || undefined,
+      // The router's Anthropic calls go through AgentOS's provider, which takes the
+      // host root; every other provider takes the API root.
+      baseUrl: (providerId === 'anthropic' ? agentosBaseUrlFor('anthropic') : llmBaseUrl) || undefined,
+      model: isCliProvider ? undefined : model || undefined,
       extraCorpusPaths: typeof cfg?.queryRouter?.corpusPaths === 'object' && Array.isArray(cfg.queryRouter.corpusPaths)
         ? (cfg.queryRouter.corpusPaths as string[])
         : undefined,
@@ -1420,15 +1421,17 @@ export default async function cmdChat(
           : undefined;
       const getSecretForJudge = createEnvSecretResolver({ configSecrets: cfgSecretsObj });
       const judgeProvider = (cfg?.hitl as any)?.judgeProvider || 'openai';
-      const judgeApiKey = judgeProvider === 'openrouter'
-        ? getSecretForJudge('openrouter.apiKey') || process.env['OPENROUTER_API_KEY'] || llmApiKey
-        : judgeProvider === 'anthropic'
-          ? getSecretForJudge('anthropic.apiKey') || process.env['ANTHROPIC_API_KEY'] || llmApiKey
-          : judgeProvider === 'gemini'
-            ? getSecretForJudge('gemini.apiKey') || process.env['GEMINI_API_KEY'] || llmApiKey
-            : judgeProvider === 'ollama'
-              ? undefined
-              : getSecretForJudge('openai.apiKey') || process.env['OPENAI_API_KEY'] || llmApiKey;
+      // The judge's own key: another vendor's would be refused, and every tool call with it.
+      const judgeApiKey =
+        judgeProvider === 'ollama'
+          ? undefined
+          : apiKeyForProvider(judgeProvider, {
+              getSecret: getSecretForJudge,
+              primary: { providerId, apiKey: llmApiKey },
+            });
+      if (judgeProvider !== 'ollama' && !judgeApiKey) {
+        throw new Error(`no API key for its provider "${judgeProvider}"`);
+      }
       const judgeHandler = hitl.llmJudge({
         model: (cfg?.hitl as any)?.judgeModel || model || 'gpt-6-luna',
         provider: judgeProvider,
