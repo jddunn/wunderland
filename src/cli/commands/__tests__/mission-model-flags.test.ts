@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveMissionModel, assertQualityFloor, type MissionModel } from '../mission-model-flags.js';
+import { missionCallerOptions, resolveMissionModel, assertQualityFloor, type MissionModel } from '../mission-model-flags.js';
 
 const runtime: MissionModel = {
   providerId: 'openai',
@@ -62,6 +62,31 @@ describe('resolveMissionModel', () => {
 
   it('throws when the selected known provider has no key in env', () => {
     expect(() => resolveMissionModel('anthropic/x', runtime, {})).toThrow(/no API key/i);
+  });
+});
+
+describe('missionCallerOptions', () => {
+  it.each([
+    [undefined, { provider: 'openai', model: 'gpt-4o' }],
+    ['gpt-4o-mini', { provider: 'openai', model: 'gpt-4o-mini' }],
+    ['openrouter/anthropic/claude-sonnet-5.5', { provider: 'openrouter', model: 'anthropic/claude-sonnet-5.5' }],
+    ['claude-code-cli/claude-opus-5-6', { provider: 'claude-code-cli', model: 'claude-opus-5-6' }],
+  ])('reads %s as a provider and a model, and carries no key', (flag, expected) => {
+    expect(missionCallerOptions(flag, runtime, {})).toEqual(expected);
+  });
+
+  it("gives AgentOS's Anthropic provider the host root, which adds /v1/messages itself", () => {
+    const env = { ANTHROPIC_BASE_URL: 'https://gateway.example/v1/' };
+    expect(missionCallerOptions('anthropic/claude-sonnet-5-5', runtime, env).baseUrl).toBe('https://gateway.example');
+    expect(resolveMissionModel('anthropic/claude-sonnet-5-5', runtime, { ...env, ANTHROPIC_API_KEY: 'an' }).baseUrl).toBe('https://gateway.example/v1');
+  });
+});
+
+describe('missionCallerOptions: base-URL variables', () => {
+  it("passes on the variable of a provider AgentOS does not read one for, and not Gemini's OpenAI-compatible root", () => {
+    expect(missionCallerOptions('groq/llama-3.3-70b-versatile', runtime, { GROQ_BASE_URL: ' https://gateway.example/groq ' }).baseUrl).toBe('https://gateway.example/groq');
+    expect(missionCallerOptions('groq/llama-3.3-70b-versatile', runtime, {}).baseUrl).toBeUndefined();
+    expect(missionCallerOptions('gemini/gemini-3.8-flash', runtime, { GEMINI_BASE_URL: 'https://gateway.example/v1beta/openai' }).baseUrl).toBeUndefined();
   });
 });
 
