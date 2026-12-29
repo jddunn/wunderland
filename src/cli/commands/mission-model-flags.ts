@@ -135,6 +135,26 @@ export function missionCallerOptions(
 }
 
 /**
+ * Builds a mission's planner and execution callers from its model flags, each
+ * on the provider its flag names. Without an execution flag, AgentOS runs the
+ * execution on the planner's caller.
+ *
+ * @param build - AgentOS's `buildSplitCallers`.
+ * @param flags - The raw `--planner-model` and `--execution-model` values.
+ */
+export function missionCallers<T>(
+  build: (planner: MissionCallerOptions, execution?: MissionCallerOptions) => T,
+  flags: { planner?: string; execution?: string },
+  runtime: Pick<MissionModel, 'providerId' | 'model'>,
+  env: Record<string, string | undefined>,
+): T {
+  return build(
+    missionCallerOptions(flags.planner, runtime, env),
+    flags.execution ? missionCallerOptions(flags.execution, runtime, env) : undefined,
+  );
+}
+
+/**
  * The base URL a mission sends `providerId`'s requests to.
  *
  * OpenAI, Anthropic and OpenRouter read OPENAI_BASE_URL, ANTHROPIC_BASE_URL

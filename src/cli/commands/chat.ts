@@ -96,6 +96,7 @@ import { apiKeyForProvider } from '../../platform/config/provider-keys.js';
 import {
   createChatLlmCaller,
   initCliQueryRouter,
+  primaryRouterOptions,
   getCliQueryRouter,
   type CliQueryRouterOptions,
 } from '../../runtime/agentos-bridge/query-router-init.js';
@@ -1226,16 +1227,8 @@ export default async function cmdChat(
       seedId,
     );
 
-    // A CLI provider takes no key: the one `chat` holds then is OpenAI's, and so
-    // are the models the router's calls use.
-    const isCliProvider = providerId === 'claude-code-cli' || providerId === 'gemini-cli';
     const qrOpts: CliQueryRouterOptions = {
-      provider: isCliProvider ? 'openai' : providerId,
-      apiKey: llmApiKey || undefined,
-      // The router's Anthropic calls go through AgentOS's provider, which takes the
-      // host root; every other provider takes the API root.
-      baseUrl: (providerId === 'anthropic' ? agentosBaseUrlFor('anthropic') : llmBaseUrl) || undefined,
-      model: isCliProvider ? undefined : model || undefined,
+      ...primaryRouterOptions({ providerId, apiKey: llmApiKey, model, baseUrl: llmBaseUrl }),
       extraCorpusPaths: typeof cfg?.queryRouter?.corpusPaths === 'object' && Array.isArray(cfg.queryRouter.corpusPaths)
         ? (cfg.queryRouter.corpusPaths as string[])
         : undefined,

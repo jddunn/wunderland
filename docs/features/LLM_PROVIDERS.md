@@ -258,7 +258,7 @@ The calls of `wunderland start` that follow the variables:
 
 Outside `start`, these read the same variables through the same helpers:
 
-- **`wunderland chat`**: the primary provider's turns and the OpenRouter fallback, the LLM judge, the query router (its classifier, its generator and its corpus embeddings) and the LLM caller it gives the retriever. The classifier and the generator use the primary provider's key at the primary provider. The corpus embeddings use `OPENAI_API_KEY`, else `OPENROUTER_API_KEY`; with neither, the router retrieves by keyword.
+- **`wunderland chat`**: the primary provider's turns and the OpenRouter fallback, the LLM judge, the query router (its classifier, its generator and its corpus embeddings) and the LLM caller it gives the retriever. The classifier and the generator use the primary provider's key at the primary provider. Two cases differ: an OpenAI primary with no OpenAI key uses `OPENROUTER_API_KEY` at OpenRouter, as its turns do, and a `claude-code-cli` or `gemini-cli` primary, which takes no key, uses `OPENAI_API_KEY` at OpenAI. The corpus embeddings use `OPENAI_API_KEY`, else `OPENROUTER_API_KEY`; with neither, the router retrieves by keyword.
 - **`wunderland mission`**: the planner's `--planner-model` and `--execution-model` providers, each with its own key, and its runtime default.
 - **The job executor's own LLM call**, when `JobExecutor` has no `executeJob` callback: `<OPENAI_BASE_URL>/chat/completions` with `OPENAI_API_KEY`, else `<OPENROUTER_BASE_URL>/chat/completions` with `OPENROUTER_API_KEY`.
 - **`create`, `batch-create`, `spawn`, `agency` and `dashboard`**: each provider's request and the OpenRouter fallback.

@@ -14,7 +14,7 @@
  */
 
 import { resolveRuntimeConfig } from './workflows.js';
-import { missionCallerOptions, resolveMissionModel, type MissionModel } from './mission-model-flags.js';
+import { missionCallers, resolveMissionModel, type MissionModel } from './mission-model-flags.js';
 import { shutdownWunderlandOtel, startWunderlandOtel } from '../../platform/observability/otel.js';
 import { baseUrlFor } from '../../platform/config/provider-base-urls.js';
 import type { GlobalFlags } from '../types.js';
@@ -648,13 +648,12 @@ async function runNaturalLanguageMission(
     // Build LLM callers — supports ALL provider types including CLI (claude-code-cli, gemini-cli)
     // Uses the full AgentOS provider resolution chain: resolveModelOption → resolveProvider → createProviderManager,
     // which reads each named provider's own key.
-    const callerRuntime = { providerId: runtimeProviderId, model: runtimeModel };
     const { plannerCaller, executionCaller, plannerModel: resolvedPlannerModel, executionModel: resolvedExecModel } =
-      await buildSplitCallers(
-        missionCallerOptions(plannerModelFlag, callerRuntime, process.env),
-        executionModelFlag
-          ? missionCallerOptions(executionModelFlag, callerRuntime, process.env)
-          : undefined, // Same as planner if not specified
+      await missionCallers(
+        buildSplitCallers,
+        { planner: plannerModelFlag, execution: executionModelFlag },
+        { providerId: runtimeProviderId, model: runtimeModel },
+        process.env,
       );
 
     if (verbose) {

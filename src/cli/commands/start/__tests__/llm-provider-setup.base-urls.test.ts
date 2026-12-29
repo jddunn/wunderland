@@ -42,15 +42,16 @@ import { chatCompletionsRequest, anthropicMessagesRequest, shouldFallback } from
 import { resolveEmbeddingConfig, WunderlandDiscoveryManager } from '../../../../platform/discovery/WunderlandDiscoveryManager.js';
 import { createResearchClassifierLlmCall } from '../../../../runtime/agentos-bridge/research-classifier.js';
 import { createCuratedPicksHandler } from '../../../../channels/discord/curatedPicksHandler.js';
-import { agentosBaseUrlFor, anthropicApiUrl, primaryBaseUrlFor } from '../../../../platform/config/provider-base-urls.js';
+import { anthropicApiUrl, primaryBaseUrlFor } from '../../../../platform/config/provider-base-urls.js';
 import {
   createChatLlmCaller,
   initCliQueryRouter,
+  primaryRouterOptions,
   resetCliQueryRouterForTests,
 } from '../../../../runtime/agentos-bridge/query-router-init.js';
 import { JobExecutor } from '../../../../autonomy/jobs/JobExecutor.js';
 import { resolveWunderlandRuntimeConfigFromEnv } from '../../../../platform/config/provider-defaults.js';
-import { missionCallerOptions, resolveMissionModel, resolveMissionProviderBaseUrl } from '../../mission-model-flags.js';
+import { missionCallers, resolveMissionModel, resolveMissionProviderBaseUrl } from '../../mission-model-flags.js';
 
 // Vite does not follow AgentOS's `./*` exports entry for this path; plain Node
 // does, and the dist smoke test loads the package that way. The provider stands
@@ -1433,13 +1434,15 @@ describe('chat: the primary provider, the query router and the LLM caller', () =
     expect(escaped).toEqual([]);
   }, 120_000);
 
-  /** What `chat` gives the router for a primary provider, on that provider's key. */
-  const routerFor = (provider: string, apiKey: string) =>
+  /** The router as `chat` starts it: the options it derives from the primary provider, its key and its base URL. */
+  const routerFor = (providerId: string, apiKey: string) =>
     initCliQueryRouter({
-      provider,
-      apiKey,
-      baseUrl: provider === 'anthropic' ? agentosBaseUrlFor('anthropic') : primaryBaseUrlFor(provider, { ollamaBaseUrl: '' }),
-      model: 'model-test',
+      ...primaryRouterOptions({
+        providerId,
+        apiKey,
+        model: 'model-test',
+        baseUrl: primaryBaseUrlFor(providerId, { ollamaBaseUrl: '' }),
+      }),
       logger: silent,
     });
   const isEmbedding = (request: Seen) => request.url.endsWith('/embeddings');
@@ -1533,18 +1536,69 @@ describe('chat: the primary provider, the query router and the LLM caller', () =
     for (const url of sent) expect(url).toMatch(/^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/model-test:/);
   }, 120_000);
 
-  it('a key no variable holds starts no router without its provider, and one line says so', async () => {
+  it('a CLI primary has no key of its own: the router runs at OpenAI on its default model', async () => {
     pointVariablesAtFake();
     setKeys('OPENAI_API_KEY');
+
+    const router = await routerFor('claude-code-cli', KEYS.OPENAI_API_KEY);
+    expect(router).not.toBeNull();
+    try {
+      await router!.classify('How do I configure a provider?');
+    } finally {
+      await router!.close();
+    }
+
+    const classifier = posts('/').filter((r) => !isEmbedding(r));
+    expect(classifier.length).toBeGreaterThanOrEqual(1);
+    for (const request of classifier) {
+      expect(request.url.startsWith('/openai/v1/')).toBe(true);
+      expect(request.body.model).toBe('gpt-6-luna');
+    }
+    expect(escaped).toEqual([]);
+  }, 120_000);
+
+  it("a provider named without a key runs on the key in that provider's variable", async () => {
+    pointVariablesAtFake();
+    setKeys('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY');
+
+    const router = await initCliQueryRouter({ provider: 'anthropic', model: 'claude-haiku-5-5', logger: silent });
+    expect(router).not.toBeNull();
+    try {
+      await router!.classify('How do I configure a provider?');
+    } finally {
+      await router!.close();
+    }
+
+    const classifier = posts('/').filter((r) => !isEmbedding(r));
+    expect(classifier.length).toBeGreaterThanOrEqual(1);
+    for (const request of classifier) {
+      expect(request.url).toBe('/anthropic/v1/messages');
+      expect(request.headers['x-api-key']).toBe(KEYS.ANTHROPIC_API_KEY);
+    }
+    expect(escaped).toEqual([]);
+  }, 120_000);
+
+  it.each([
+    ['a key no variable holds', () => ({ apiKey: 'sk-from-somewhere-else' }), 'set `provider`'],
+    ['a base URL and no key', () => ({ baseUrl: `${origin}/a-vendor/v1` }), 'set `provider`'],
+    [
+      'an embedding key no variable holds, with its base URL',
+      () => ({ provider: 'openai', embeddingApiKey: 'sk-from-somewhere-else', embeddingBaseUrl: `${origin}/a-vendor/v1` }),
+      'set `embeddingProvider`',
+    ],
+    ['an embedding base URL and no key', () => ({ provider: 'openai', embeddingBaseUrl: `${origin}/a-vendor/v1` }), 'set `embeddingProvider`'],
+  ])('%s starts no router without its provider: one line says so, and no key is sent', async (_label, options, advice) => {
+    pointVariablesAtFake();
+    setKeys('OPENAI_API_KEY', 'OPENROUTER_API_KEY');
     const warnings: string[] = [];
 
     const router = await initCliQueryRouter({
-      apiKey: 'sk-from-somewhere-else',
+      ...options(),
       logger: { ...silent, warn: (text: unknown) => void warnings.push(String(text)) },
     });
 
     expect(router).toBeNull();
-    expect(warnings).toEqual([expect.stringContaining('no provider was given for its key')]);
+    expect(warnings).toEqual([expect.stringContaining(advice)]);
     expect(posts('/')).toEqual([]);
     expect(escaped).toEqual([]);
   });
@@ -1580,26 +1634,43 @@ describe('chat: the primary provider, the query router and the LLM caller', () =
 describe('mission: the planner and execution callers AgentOS builds', () => {
   const openai = { providerId: 'openai', model: 'gpt-4o-mini' };
   const anthropic = { providerId: 'anthropic', model: 'claude-haiku-5-5' };
+  const AT = {
+    openai: ['/openai/v1/', 'authorization', `Bearer ${KEYS.OPENAI_API_KEY}`],
+    anthropic: ['/anthropic/v1/messages', 'x-api-key', KEYS.ANTHROPIC_API_KEY],
+    openrouter: ['/openrouter/api/v1/', 'authorization', `Bearer ${KEYS.OPENROUTER_API_KEY}`],
+  } as const;
 
   it.each([
-    ['anthropic/claude-haiku-5-5', openai, '/anthropic/v1/messages', 'claude-haiku-5-5', 'x-api-key', KEYS.ANTHROPIC_API_KEY],
-    ['openrouter/anthropic/claude-sonnet-5.5', openai, '/openrouter/api/v1/', 'anthropic/claude-sonnet-5.5', 'authorization', `Bearer ${KEYS.OPENROUTER_API_KEY}`],
-    ['gpt-4.1-mini', openai, '/openai/v1/', 'gpt-4.1-mini', 'authorization', `Bearer ${KEYS.OPENAI_API_KEY}`],
-    [undefined, anthropic, '/anthropic/v1/messages', 'claude-haiku-5-5', 'x-api-key', KEYS.ANTHROPIC_API_KEY],
-  ])('--planner-model %s runs on its own provider with its own key', async (flag, runtime, prefix, model, header, value) => {
+    [
+      'both flags on other providers than an OpenAI runtime',
+      { planner: 'anthropic/claude-haiku-5-5', execution: 'openrouter/anthropic/claude-sonnet-5.5' },
+      openai,
+      ['anthropic', 'claude-haiku-5-5'],
+      ['openrouter', 'anthropic/claude-sonnet-5.5'],
+    ],
+    ['a planner flag alone, which the execution follows', { planner: 'anthropic/claude-haiku-5-5' }, openai, ['anthropic', 'claude-haiku-5-5'], ['anthropic', 'claude-haiku-5-5']],
+    ['an execution flag alone', { execution: 'anthropic/claude-haiku-5-5' }, openai, ['openai', 'gpt-4o-mini'], ['anthropic', 'claude-haiku-5-5']],
+    ['no flag on an Anthropic runtime', {}, anthropic, ['anthropic', 'claude-haiku-5-5'], ['anthropic', 'claude-haiku-5-5']],
+  ] as const)('%s: each caller runs on its own provider with its own key', async (_label, flags, runtime, planner, execution) => {
     pointVariablesAtFake();
     setKeys('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY');
     const { buildSplitCallers } = await import('@framers/agentos/orchestration');
+    const callers = await missionCallers(buildSplitCallers, flags, runtime, process.env);
 
-    const { plannerCaller } = await buildSplitCallers(missionCallerOptions(flag, runtime, process.env));
-    await plannerCaller('You plan.', 'Plan a report.');
+    for (const [call, [vendor, model]] of [
+      [callers.plannerCaller, planner],
+      [callers.executionCaller, execution],
+    ] as const) {
+      seen.length = 0;
+      await call('You plan.', 'Plan a report.');
 
-    const sent = posts('/');
-    expect(sent.length).toBeGreaterThanOrEqual(1);
-    for (const request of sent) {
-      expect(request.url.startsWith(prefix)).toBe(true);
-      expect(request.body.model).toBe(model);
-      expect(request.headers[header]).toBe(value);
+      const [prefix, header, value] = AT[vendor];
+      expect(posts('/').length).toBeGreaterThanOrEqual(1);
+      for (const request of posts('/')) {
+        expect(request.url.startsWith(prefix)).toBe(true);
+        expect(request.body.model).toBe(model);
+        expect(request.headers[header]).toBe(value);
+      }
     }
     expect(escaped).toEqual([]);
   }, 30_000);
