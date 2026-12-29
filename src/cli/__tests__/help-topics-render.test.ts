@@ -62,6 +62,7 @@ describe('CLI help topic rendering', () => {
     expect(output).toContain('OPENAI_REALTIME_TTS_MODEL');
     expect(output).toContain('OPENAI_TTS_DEFAULT_VOICE');
     expect(output).toMatch(/OPENAI_TTS_DEFAULT_MODEL\s+names a model of \/v1\/audio\/speech; OpenAI's work only until 6 January 2027/);
+    expect(output).toContain('OPENAI_TTS_DEFAULT_MODEL also wins over a saved Realtime voice: while its model runs, /v1/audio/speech speaks.');
     expect(output).toContain('wunderland config set voiceProvider openai-realtime');
     // The one sentence that states the shutdown is the only place an ending model is named.
     expect(output.match(/tts-1|whisper-1/g)).toEqual(['tts-1', 'tts-1']);

@@ -9,9 +9,12 @@ import {
   OPENAI_ENDING_SPEECH_MODELS,
   OPENAI_ENDING_TRANSCRIPTION_MODELS,
   OPENAI_REALTIME_VOICES,
+  OPENAI_SPEECH_ENDPOINT_SMALL_VOICE_SET,
   formatOpenAIModelEnd,
   isOpenAISpeechProvider,
   isOpenAITranscriptionProvider,
+  openAISpeechEndpointModelRuns,
+  openAISpeechEndpointTakesVoice,
   resetOpenAISpeechModelWarnings,
   settleOpenAITranscriptionModel,
   settleOpenAIVoice,
@@ -248,5 +251,72 @@ describe('a saved speech-to-text model', () => {
         'wunderland sends gpt-transcribe. ' +
         'Run "wunderland setup" to save the new speech-to-text settings.',
     );
+  });
+});
+
+/**
+ * OpenAI's guide lists thirteen voices for `/v1/audio/speech` and a smaller
+ * set for `tts-1` and `tts-1-hd`
+ * (https://developers.openai.com/api/docs/guides/text-to-speech).
+ */
+describe('the voices of /v1/audio/speech', () => {
+  it('holds the nine voices tts-1 and tts-1-hd take', () => {
+    expect(OPENAI_SPEECH_ENDPOINT_SMALL_VOICE_SET)
+      .toEqual(['alloy', 'ash', 'coral', 'echo', 'fable', 'onyx', 'nova', 'sage', 'shimmer']);
+  });
+
+  it.each(['ballad', 'verse', 'marin', 'cedar', 'Marin', ' cedar '])('knows that tts-1 and tts-1-hd lack %s', (voice) => {
+    expect(openAISpeechEndpointTakesVoice('tts-1', voice)).toBe(false);
+    expect(openAISpeechEndpointTakesVoice('tts-1-hd', voice)).toBe(false);
+    // With no model named, a speech runtime may name one of those two by itself.
+    expect(openAISpeechEndpointTakesVoice(undefined, voice)).toBe(false);
+    expect(openAISpeechEndpointTakesVoice('gpt-4o-mini-tts', voice)).toBe(true);
+    expect(openAISpeechEndpointTakesVoice('kokoro', voice)).toBe(true);
+  });
+
+  it.each(['nova', 'onyx', 'alloy', 'af_heart', undefined])('takes %s with every model, named or not', (voice) => {
+    for (const model of ['tts-1', 'tts-1-hd', 'gpt-4o-mini-tts', 'kokoro', undefined]) {
+      expect(openAISpeechEndpointTakesVoice(model, voice)).toBe(true);
+    }
+  });
+
+  it('sends no voice the saved model lacks before its day, and says so once per process', () => {
+    const warn = vi.fn();
+    const setting = { provider: 'openai', model: 'tts-1', voice: 'marin' };
+
+    const settled = settleOpenAIVoice(setting, { now: LAST_SPEECH_SECOND, warn });
+    settleOpenAIVoice(setting, { now: LAST_SPEECH_SECOND, warn });
+
+    expect(settled).toEqual({ provider: 'openai-tts', model: 'tts-1', voice: undefined });
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringContaining('OpenAI removes the speech model tts-1 on 6 January 2027.'),
+      'The speech model tts-1 has no voice marin. wunderland sends no voice with it, ' +
+        'so the default voice of the speech runtime speaks. ' +
+        'tts-1 takes alloy, ash, coral, echo, fable, onyx, nova, sage, shimmer.',
+    ]);
+  });
+
+  it('sends marin with a model that takes it, and a voice OpenAI does not list with any model', () => {
+    const quiet = { now: LAST_SPEECH_SECOND, warn: () => {} };
+
+    expect(settleOpenAIVoice({ provider: 'openai', model: 'gpt-4o-mini-tts', voice: 'marin' }, quiet).voice).toBe('marin');
+    expect(settleOpenAIVoice({ provider: 'openai', model: 'tts-1', voice: 'af_heart' }, quiet).voice).toBe('af_heart');
+    expect(settleOpenAIVoice({ provider: 'openai', model: 'kokoro', voice: 'cedar' }, quiet).voice).toBe('cedar');
+  });
+
+  it('gives the Realtime provider the voice from the day, when the model has ended', () => {
+    expect(settleOpenAIVoice({ provider: 'openai', model: 'tts-1', voice: 'marin' }, { now: SPEECH_END, warn: () => {} }))
+      .toEqual({ provider: 'openai-realtime', model: 'gpt-realtime-2.1-mini', voice: 'marin' });
+  });
+});
+
+describe('a model of /v1/audio/speech', () => {
+  it('runs until its day, runs on when it is not on the list, and none is none to send', () => {
+    expect(openAISpeechEndpointModelRuns('tts-1', LAST_SPEECH_SECOND)).toBe(true);
+    expect(openAISpeechEndpointModelRuns('tts-1', SPEECH_END)).toBe(false);
+    expect(openAISpeechEndpointModelRuns('gpt-4o-mini-tts-2025-12-15', SPEECH_END)).toBe(false);
+    expect(openAISpeechEndpointModelRuns('kokoro', SPEECH_END)).toBe(true);
+    expect(openAISpeechEndpointModelRuns(undefined, LAST_SPEECH_SECOND)).toBe(false);
+    expect(openAISpeechEndpointModelRuns('  ', LAST_SPEECH_SECOND)).toBe(false);
   });
 });

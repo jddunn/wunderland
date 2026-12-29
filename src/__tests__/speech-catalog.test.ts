@@ -17,6 +17,8 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createSpeechRuntimeFromEnv } from '@framers/agentos/speech';
+
 import {
   createSpeechExtensionEnvOverrides,
   createSpeechRuntimeEnv,
@@ -263,5 +265,142 @@ describe('saved speech settings', () => {
     expect(getPreferredRuntimeTtsProviderId(named, 'openai', settle(SPEECH_END))).toBe('openai-realtime');
     expect(getPreferredRuntimeTtsProviderId({ ELEVENLABS_API_KEY: 'sk-elevenlabs' }, undefined, settle(SPEECH_END))).toBe('elevenlabs');
     expect(getPreferredRuntimeTtsProviderId({}, undefined, settle(SPEECH_END))).toBeUndefined();
+  });
+
+  // Which of OpenAI's two speech providers speaks: providerDefaults names the provider and
+  // stands; a model of the environment that runs wins over the saved settings.
+  it('give way to an OPENAI_TTS_DEFAULT_MODEL that runs, also when the saved provider is the Realtime one', () => {
+    const warn = vi.fn();
+    const env = { ...KEY, OPENAI_TTS_DEFAULT_MODEL: 'gpt-4o-mini-tts' };
+
+    const before = createSpeechExtensionEnvOverrides({ env, saved: SAVED_BY_SETUP, now: BEFORE_SPEECH_END, warn })['speech-runtime'].options;
+    const from = createSpeechExtensionEnvOverrides({ env, saved: SAVED_BY_SETUP, now: SPEECH_END, warn: () => {} })['speech-runtime'].options;
+
+    expect(before).toMatchObject({ preferredTtsProviderId: 'openai-tts', openAITtsModel: 'gpt-4o-mini-tts' });
+    // The voice saved for the Realtime provider is not sent to /v1/audio/speech.
+    expect(before.openAITtsVoice).toBeUndefined();
+    // The model is sent, so its one line is due.
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringContaining('gpt-4o-mini-tts (set by OPENAI_TTS_DEFAULT_MODEL) on 6 January 2027'),
+    ]);
+    expect(from.preferredTtsProviderId).toBe('openai-realtime');
+    expect(from.openAITtsModel).toBeUndefined();
+  });
+
+  it('give way to an OPENAI_TTS_DEFAULT_MODEL that is not on the list on both sides of the day', () => {
+    const env = { ...KEY, OPENAI_TTS_DEFAULT_MODEL: 'kokoro' };
+
+    for (const now of [BEFORE_SPEECH_END, SPEECH_END]) {
+      expect(createSpeechExtensionEnvOverrides({ env, saved: SAVED_BY_SETUP, now, warn: () => {} })['speech-runtime'].options)
+        .toMatchObject({ preferredTtsProviderId: 'openai-tts', openAITtsModel: 'kokoro' });
+    }
+  });
+
+  it('speak on the saved model of /v1/audio/speech again once the model OPENAI_TTS_DEFAULT_MODEL names has ended', () => {
+    const warn = vi.fn();
+    const options = createSpeechExtensionEnvOverrides({
+      env: { ...KEY, OPENAI_TTS_DEFAULT_MODEL: 'tts-1' },
+      saved: { voiceProvider: 'openai-tts', voiceModel: 'kokoro', voiceVoice: 'af_heart' },
+      now: SPEECH_END,
+      warn,
+    })['speech-runtime'].options;
+
+    expect(options).toMatchObject({ preferredTtsProviderId: 'openai-tts', openAITtsModel: 'kokoro', openAITtsVoice: 'af_heart' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('leave the provider to providerDefaults: its Realtime provider stands before a model the environment names', () => {
+    const warn = vi.fn();
+
+    for (const model of ['gpt-4o-mini-tts', 'kokoro']) {
+      const options = createSpeechExtensionEnvOverrides({
+        env: { ...KEY, OPENAI_TTS_DEFAULT_MODEL: model },
+        providerDefaults: { tts: 'openai-realtime' },
+        now: BEFORE_SPEECH_END,
+        warn,
+      })['speech-runtime'].options;
+
+      expect(options.preferredTtsProviderId).toBe('openai-realtime');
+      expect(options.openAITtsModel).toBeUndefined();
+    }
+    // Neither model is sent, so neither gets a line.
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('print no line about a model of /v1/audio/speech that the Realtime provider never sends', () => {
+    const warn = vi.fn();
+
+    // providerDefaults asks for the Realtime provider; an earlier setup saved an ending model.
+    const options = createSpeechExtensionEnvOverrides({
+      env: KEY,
+      providerDefaults: { tts: 'openai-realtime' },
+      saved: { voiceProvider: 'openai', voiceModel: 'tts-1', voiceVoice: 'nova' },
+      now: BEFORE_SPEECH_END,
+      warn,
+    })['speech-runtime'].options;
+    // The saved provider is the Realtime one; the environment names a model that has ended.
+    createSpeechExtensionEnvOverrides({
+      env: { ...KEY, OPENAI_TTS_DEFAULT_MODEL: 'tts-1' },
+      saved: SAVED_BY_SETUP,
+      now: SPEECH_END,
+      warn,
+    });
+
+    expect(options.preferredTtsProviderId).toBe('openai-realtime');
+    expect(options.openAITtsModel).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('send /v1/audio/speech no voice its model lacks, and say so once', () => {
+    const warn = vi.fn();
+    const env = { ...KEY, OPENAI_TTS_DEFAULT_MODEL: 'tts-1', OPENAI_TTS_DEFAULT_VOICE: 'marin' };
+
+    const speech = resolveSpeechSettings({ env, now: BEFORE_SPEECH_END, warn });
+    const options = createSpeechExtensionEnvOverrides({ env, now: BEFORE_SPEECH_END, warn })['speech-runtime'].options;
+
+    expect(options.openAITtsModel).toBe('tts-1');
+    expect(options.openAITtsVoice).toBeUndefined();
+    expect(createSpeechRuntimeEnv(env, speech).OPENAI_TTS_DEFAULT_MODEL).toBe('tts-1');
+    expect(createSpeechRuntimeEnv(env, speech)).not.toHaveProperty('OPENAI_TTS_DEFAULT_VOICE');
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringContaining('tts-1 (set by OPENAI_TTS_DEFAULT_MODEL) on 6 January 2027'),
+      expect.stringContaining('The speech model tts-1 has no voice marin.'),
+    ]);
+  });
+
+  it('send /v1/audio/speech a voice its model takes', () => {
+    const quiet = { now: BEFORE_SPEECH_END, warn: () => {} };
+    const options = (env: Record<string, string>) =>
+      createSpeechExtensionEnvOverrides({ env: { ...KEY, ...env }, ...quiet })['speech-runtime'].options;
+
+    expect(options({ OPENAI_TTS_DEFAULT_MODEL: 'gpt-4o-mini-tts', OPENAI_TTS_DEFAULT_VOICE: 'marin' }))
+      .toMatchObject({ openAITtsModel: 'gpt-4o-mini-tts', openAITtsVoice: 'marin' });
+    expect(options({ OPENAI_TTS_DEFAULT_MODEL: 'tts-1', OPENAI_TTS_DEFAULT_VOICE: 'echo' }))
+      .toMatchObject({ openAITtsModel: 'tts-1', openAITtsVoice: 'echo' });
+  });
+
+  it('give the speech-runtime extension, which names its own model of /v1/audio/speech, no voice that model may lack', () => {
+    const quiet = { now: BEFORE_SPEECH_END, warn: () => {} };
+    const voiceFor = (voice: string) =>
+      createSpeechExtensionEnvOverrides({ env: { ...KEY, OPENAI_TTS_DEFAULT_VOICE: voice }, ...quiet })['speech-runtime'].options.openAITtsVoice;
+
+    // The Realtime provider speaks and wunderland names no model of the endpoint.
+    expect(voiceFor('cedar')).toBeUndefined();
+    expect(voiceFor('echo')).toBe('echo');
+    expect(resolveSpeechSettings({ env: { ...KEY, OPENAI_TTS_DEFAULT_VOICE: 'cedar' }, ...quiet }).openAIVoice).toBe('cedar');
+  });
+});
+
+/**
+ * The speech runtime of the `@framers/agentos` that is installed, not a stub:
+ * setup saves the provider `openai-realtime`, so the runtime has to register
+ * one under that name. An AgentOS whose speech runtime has none fails here.
+ */
+describe('the speech runtime of the installed AgentOS', () => {
+  it('registers the Realtime speech provider setup saves, beside the one on /v1/audio/speech', () => {
+    const runtime = createSpeechRuntimeFromEnv({ OPENAI_API_KEY: 'sk-openai' });
+
+    expect(runtime.getProvider('openai-realtime')?.id).toBe('openai-realtime');
+    expect(runtime.getProvider('openai-tts')?.id).toBe('openai-tts');
   });
 });
