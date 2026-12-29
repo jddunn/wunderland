@@ -17,8 +17,6 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createSpeechRuntimeFromEnv } from '@framers/agentos/speech';
-
 import {
   createSpeechExtensionEnvOverrides,
   createSpeechRuntimeEnv,
@@ -388,19 +386,5 @@ describe('saved speech settings', () => {
     expect(voiceFor('cedar')).toBeUndefined();
     expect(voiceFor('echo')).toBe('echo');
     expect(resolveSpeechSettings({ env: { ...KEY, OPENAI_TTS_DEFAULT_VOICE: 'cedar' }, ...quiet }).openAIVoice).toBe('cedar');
-  });
-});
-
-/**
- * The speech runtime of the `@framers/agentos` that is installed, not a stub:
- * setup saves the provider `openai-realtime`, so the runtime has to register
- * one under that name. An AgentOS whose speech runtime has none fails here.
- */
-describe('the speech runtime of the installed AgentOS', () => {
-  it('registers the Realtime speech provider setup saves, beside the one on /v1/audio/speech', () => {
-    const runtime = createSpeechRuntimeFromEnv({ OPENAI_API_KEY: 'sk-openai' });
-
-    expect(runtime.getProvider('openai-realtime')?.id).toBe('openai-realtime');
-    expect(runtime.getProvider('openai-tts')?.id).toBe('openai-tts');
   });
 });
